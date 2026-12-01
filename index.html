@@ -585,7 +585,7 @@ g('promoAdminList').onclick=async e=>{
   if(!isAdmin)return;
   const t=e.target.closest('[data-promo-toggle]'),d=e.target.closest('[data-promo-delete]');
   try{
-    if(t){const c=t.dataset.promoToggle,p=PROMOS[c];if(!p)return;await update(ref(db,'promos/'+c),{active:p.active===false});await loadPromos();toast('Статус промокода изменён')}
+    if(t){const c=t.dataset.promoToggle,p=PROMOS[c];if(!p)return;await update(ref(db,'promos/'+c),{active:p.active!==false?false:true});await loadPromos();toast('Статус промокода изменён')}
     if(d){const c=d.dataset.promoDelete;if(!confirm('Удалить промокод '+c+'? История активаций останется.'))return;await remove(ref(db,'promos/'+c));await remove(ref(db,'promoUses/'+c));await loadPromos();toast('Промокод удалён')}
   }catch(x){toast('Ошибка: '+errT(x))}
 };
@@ -678,7 +678,7 @@ function rulesText(a){const A=a||'ВАШ_UID',adm=`auth != null && auth.uid === 
   online:{'.read':true,'.write':adm,'.validate':'newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999999'},
   roulette:rlRules(A,adm),
   promos:{'.read':'auth != null','.write':adm,'$code':{'.validate':'newData.hasChildren([\'active\',\'days\',\'maxUses\'])'}},
-  promoUses:{'.read':adm,'$code':{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`auth != null && auth.uid === $uid && !data.exists() && newData.val() === true && root.child('promos/'+$code+'/active').val() === true && root.child('promos/'+$code+'/days').isNumber() && root.child('promos/'+$code+'/days').val() > 0`}}},
+  promoUses:{'.read':adm,'.write':adm,'$code':{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`auth != null && auth.uid === $uid && !data.exists() && newData.val() === true && root.child('promos/'+$code+'/active').val() === true && root.child('promos/'+$code+'/days').isNumber() && root.child('promos/'+$code+'/days').val() > 0`}}},
   licenses:{'$uid':{'.read':'auth != null && auth.uid === $uid','.write':`${adm} || (auth != null && auth.uid === $uid && newData.child('promoCode').isString() && root.child('promoUses/'+newData.child('promoCode').val()+'/'+$uid).val() === true)`}},
   keys:{'$k':{'.read':true,'.write':`${adm} || (auth != null && newData.child('uid').val() === auth.uid && newData.child('promoCode').isString() && root.child('promoUses/'+newData.child('promoCode').val()+'/'+auth.uid).val() === true)`,'hwid':{'.write':'!data.exists()','.validate':'newData.isString() && newData.val().length <= 32'}}},
   keysByUid:{'$u':{'.read':`auth != null && (auth.uid === $u || auth.uid === '${A}')`,'.write':`${adm} || (auth != null && auth.uid === $u && root.child('keys/'+newData.val()+'/uid').val() === auth.uid && root.child('keys/'+newData.val()+'/promoCode').isString() && root.child('promoUses/'+root.child('keys/'+newData.val()+'/promoCode').val()+'/'+auth.uid).val() === true)`}},
