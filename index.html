@@ -143,14 +143,14 @@ html[data-preset="sakura"]{--h:335}html[data-preset="mint"]{--h:160}html[data-pr
   <div class="card" id="mediaApplyCard">
     <div class="sec" style="margin:0 0 12px">Заявка на Media Creator</div>
     <label class="mut">TikTok аккаунт</label><label class="tf"><input id="mediaTiktok" maxlength="80" placeholder="@username" autocomplete="off" autocapitalize="off"></label>
-    <label class="mut">Ссылка на опубликованный ролик</label><label class="tf"><input id="mediaVideo" maxlength="500" type="url" placeholder="https://www.tiktok.com/..." autocomplete="url"></label>
+    <label class="mut">Ссылка на опубликованный ролик</label><label class="tf"><input id="mediaVideo" maxlength="500" type="url" placeholder="Вставьте ссылку на ролик TikTok" autocomplete="url"></label>
     <label class="mut">Количество просмотров</label><label class="tf"><input id="mediaViews" type="number" min="2000" max="1000000000" step="1" inputmode="numeric" placeholder="Например, 5200"></label>
     <div class="status w" id="mediaRewardPreview" style="margin:0">От 2 000 просмотров — ключ на 7 дней</div>
     <div class="sec" style="margin:8px 0 4px">Реквизиты для выплаты</div>
     <p class="mut" style="line-height:1.45">Заполняйте только если согласовали денежную выплату с администрацией. Стандартная награда программы — ключ, а не перевод.</p>
     <label class="mut">Банк</label><label class="tf"><input id="mediaBank" maxlength="80" placeholder="Название банка" autocomplete="off"></label>
     <label class="mut">Номер карты</label><label class="tf"><input id="mediaCard" maxlength="32" inputmode="numeric" autocomplete="off" placeholder="Номер карты (необязательно)"></label>
-    <p class="mut" style="font-size:12px;line-height:1.4">Не указывайте CVV/CVC, PIN-код, срок действия карты, пароли или коды из SMS.</p>
+    <p class="mut" style="font-size:12px;line-height:1.4">Не указывайте CVV/CVC, PIN-код, срок действия карты, пароли или коды из SMS. Реквизиты доступны администрации в Firebase.</p>
     <div class="err" id="mediaErr"></div><button class="btn w" id="mediaSubmit" type="button">Отправить на рассмотрение</button><div id="mediaMyStatus"></div>
   </div>
 </section>
@@ -1359,10 +1359,16 @@ g('mediaSubmit')?.addEventListener('click',async()=>{
  const err=g('mediaErr'),btn=g('mediaSubmit');err.textContent='';
  if(!uid||KS){err.textContent='Для подачи заявки войдите в аккаунт по почте.';return}
  const tiktok=g('mediaTiktok').value.trim().replace(/^@/,'');
- const video=g('mediaVideo').value.trim(),views=Number(g('mediaViews').value);
+ const videoInput=g('mediaVideo').value.trim(),views=Number(g('mediaViews').value);
  const bank=g('mediaBank').value.trim(),card=g('mediaCard').value.replace(/\s+/g,'').trim(),tier=mediaTier(views);
+ let video='';
+ try{
+  const parsedVideo=new URL(videoInput);
+  const allowedHosts=['tiktok.com','www.tiktok.com','vt.tiktok.com','vm.tiktok.com'];
+  if(parsedVideo.protocol!=='https:'||!allowedHosts.includes(parsedVideo.hostname.toLowerCase())||parsedVideo.username||parsedVideo.password||parsedVideo.port)throw new Error('invalid');
+  video=parsedVideo.href;
+ }catch(_){err.textContent='Добавьте корректную HTTPS-ссылку на опубликованный ролик TikTok (поддерживаются и короткие ссылки).';return}
  if(!/^[A-Za-z0-9._]{2,30}$/.test(tiktok)){err.textContent='Укажите корректный TikTok username.';return}
- if(!/^https:\/\/(www\.)?tiktok\.com\//i.test(video)){err.textContent='Добавьте ссылку на опубликованный ролик TikTok.';return}
  if(!Number.isSafeInteger(views)||!tier){err.textContent='Для заявки требуется не менее 2 000 просмотров.';return}
  if(card&&!/^\d{12,19}$/.test(card)){err.textContent='Проверьте номер карты: допускается 12–19 цифр.';return}
  if(card&&!bank){err.textContent='Укажите банк для указанных реквизитов.';return}
