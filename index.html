@@ -879,32 +879,66 @@ function renderDailyNews(v){
   if(!v||(!v.title&&!v.body)){card.innerHTML='<div class="daily-news-empty">✦ Новость дня пока не опубликована. Загляните позже!</div>';return}
   const dt=v.updatedAt?new Date(v.updatedAt):null;
   const stamp=dt&&!isNaN(dt)?dt.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}):'Актуально';
-  card.innerHTML=`<div class="daily-news-head"><div class="daily-news-mark"><svg viewBox="0 0 24 24"><path d="m12 2 2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2Zm7 13 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></div><div><div class="daily-news-kicker">Новость дня</div><div class="daily-news-caption">FluxMod • важное и интересное</div></div></div><div class="daily-news-body">${v.imageUrl?`<img class="daily-news-photo" src="${esc(v.imageUrl)}" alt="Фото к новости" loading="lazy">`:''}<div class="daily-news-title">${esc(v.title||'Новость FluxMod')}</div><div class="daily-news-text">${esc(v.body||'').replace(/\n/g,'<br>')}</div><div class="daily-news-meta"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5v5.4l3.5 2.1-.8 1.3-4.2-2.5V7h1.5Z"/></svg>${stamp}</div></div>`;
+  card.innerHTML=`<div class="daily-news-head"><div class="daily-news-mark"><svg viewBox="0 0 24 24"><path d="m12 2 2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2Zm7 13 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></div><div><div class="daily-news-kicker">Новость дня</div><div class="daily-news-caption">FluxMod • важное и интересное</div></div></div><div class="daily-news-body">${(v.imageData||v.imageUrl)?`<img class="daily-news-photo" src="${esc(v.imageData||v.imageUrl)}" alt="Фото к новости" loading="lazy">`:''}<div class="daily-news-title">${esc(v.title||'Новость FluxMod')}</div><div class="daily-news-text">${esc(v.body||'').replace(/\n/g,'<br>')}</div><div class="daily-news-meta"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5v5.4l3.5 2.1-.8 1.3-4.2-2.5V7h1.5Z"/></svg>${stamp}</div></div>`;
 }
 onValue(dailyNewsRef,snap=>renderDailyNews(snap.val()),()=>{const c=g('dailyNewsCard');if(c)c.innerHTML='<div class="daily-news-empty">Не удалось загрузить новость. Проверьте подключение.</div>'});
 function updateNewsPreview(){
   const title=g('dailyNewsTitle')?.value.trim()||'Заголовок новости';
   const body=g('dailyNewsText')?.value.trim()||'Здесь будет отображаться текст новости';
   const p=g('dailyNewsPreview');if(!p)return;
-  p.innerHTML=`<div class="daily-news-caption">ПРЕДПРОСМОТР</div><div class="daily-news-title">${esc(title)}</div><div class="daily-news-text">${esc(body).replace(/\n/g,'<br>')}</div>`;
+  const f=g('dailyNewsImage')?.files?.[0];
+  const oldPreview=p.querySelector('.daily-news-photo-preview');
+  let photo='';
+  if(f){const u=URL.createObjectURL(f);photo=`<img class="daily-news-photo daily-news-photo-preview" src="${u}" alt="Предпросмотр фото">`}
+  else if(oldPreview)photo=oldPreview.outerHTML;
+  p.innerHTML=`<div class="daily-news-caption">ПРЕДПРОСМОТР</div>${photo}<div class="daily-news-title">${esc(title)}</div><div class="daily-news-text">${esc(body).replace(/\n/g,'<br>')}</div>`;
 }
 ['dailyNewsTitle','dailyNewsText'].forEach(id=>{const el=g(id);if(el)el.addEventListener('input',updateNewsPreview)});
+
+function fileToDataUrl(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result||''));
+    reader.onerror=()=>reject(new Error('Не удалось прочитать изображение'));
+    reader.readAsDataURL(file);
+  });
+}
+async function compressNewsImage(file){
+  const source=await fileToDataUrl(file);
+  const img=await new Promise((resolve,reject)=>{
+    const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('Не удалось открыть изображение'));im.src=source;
+  });
+  const scale=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');
+  if(!ctx)throw new Error('Не удалось обработать изображение');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  let quality=.82,blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',quality));
+  while(blob&&blob.size>850*1024&&quality>.48){quality-=.1;blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',quality))}
+  if(!blob)throw new Error('Браузер не смог сжать изображение');
+  if(blob.size>900*1024)throw new Error('Фото слишком большое даже после сжатия. Выберите другое изображение.');
+  return await fileToDataUrl(blob);
+}
 if(g('dailyNewsImage'))g('dailyNewsImage').addEventListener('change',()=>{
-  const f=g('dailyNewsImage').files?.[0];g('dailyNewsFileName').textContent=f?`${f.name} • ${(f.size/1024/1024).toFixed(2)} МБ`:'Фото не выбрано';
+  const f=g('dailyNewsImage').files?.[0];
+  g('dailyNewsFileName').textContent=f?`${f.name} • ${(f.size/1024/1024).toFixed(2)} МБ (будет сжато для базы)`:'Фото не выбрано';
+  updateNewsPreview();
 });
 if(g('dailyNewsPublish'))g('dailyNewsPublish').onclick=async()=>{
   if(!isAdmin||!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)return toast('Нет прав администратора');
   const title=g('dailyNewsTitle').value.trim(),body=g('dailyNewsText').value.trim(),file=g('dailyNewsImage').files?.[0],status=g('dailyNewsStatus');
   if(!title||!body){status.textContent='Заполните заголовок и текст новости';return}
-  if(file&&(!file.type.startsWith('image/')||file.size>8*1024*1024)){status.textContent='Выберите изображение до 8 МБ';return}
-  const btn=g('dailyNewsPublish');btn.disabled=true;btn.textContent='Публикуем…';status.textContent='Сохраняем новость…';
+  if(file&&(!file.type.startsWith('image/')||file.size>15*1024*1024)){status.textContent='Выберите изображение до 15 МБ';return}
+  const btn=g('dailyNewsPublish');btn.disabled=true;btn.textContent='Публикуем…';status.textContent='Сжимаем фото и сохраняем в Realtime Database…';
   try{
-    let imageUrl='';
-    if(file){const path=`dailyNews/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const taskRef=storageRef(storage,path);await uploadBytes(taskRef,file,{contentType:file.type});imageUrl=await getDownloadURL(taskRef)}
-    else {const old=(await get(dailyNewsRef)).val();imageUrl=old?.imageUrl||''}
-    await set(dailyNewsRef,{title,body,imageUrl,updatedAt:Date.now(),updatedBy:auth.currentUser.uid});
-    status.textContent='Опубликовано! Новость уже доступна пользователям.';g('dailyNewsImage').value='';g('dailyNewsFileName').textContent='Фото не выбрано';toast('Новость дня опубликована');
-  }catch(e){status.textContent='Ошибка публикации: '+(e?.message||'проверьте Firebase Rules и Storage Rules')}
+    const old=(await get(dailyNewsRef)).val()||{};
+    let imageData=old.imageData||'',imageUrl=old.imageUrl||'';
+    if(file){imageData=await compressNewsImage(file);imageUrl=''}
+    await set(dailyNewsRef,{title,body,imageData,imageUrl, imageMime:imageData?'image/jpeg':'',updatedAt:Date.now(),updatedBy:auth.currentUser.uid});
+    status.textContent='Опубликовано! Текст и фото сохранены в Realtime Database.';g('dailyNewsImage').value='';g('dailyNewsFileName').textContent='Фото не выбрано';updateNewsPreview();toast('Новость дня опубликована');
+  }catch(e){status.textContent='Ошибка публикации: '+(e?.message||'проверьте Firebase Realtime Database Rules')}
   finally{btn.disabled=false;btn.textContent='Опубликовать'}
 };
 if(g('dailyNewsDelete'))g('dailyNewsDelete').onclick=async()=>{
