@@ -1698,12 +1698,23 @@ function mediaAdminCard(id,o){
  const st=o.status||'pending';
  return `<div class="ord"><div class="h"><b>@${esc(o.tiktok||'без username')}</b><span class="tag ${st==='approved'?'o':st==='rejected'||st==='banned'?'e':'w'}">${esc(mediaStatusText(st))}</span></div>
  <div class="media-meta">UID: ${esc(o.uid||'—')}<br>Просмотры: ${Number(o.views||0).toLocaleString('ru-RU')}<br>Награда: ${Number(o.amount||0)} ₽ · ключ ${Number(o.days||0)} дней<br>TikTok: <a href="${esc(o.video||'#')}" target="_blank" rel="noopener" style="color:var(--p);text-decoration:underline">Открыть ролик</a><br>Банк: ${esc(o.bank||'не указан')}<br>Карта: ${esc(o.card||'не указана')}<br>Дата: ${o.ts?fmtS(o.ts):'—'}${o.key?`<br>Ключ: <b>${esc(o.key)}</b>`:''}${o.reason?`<br>Причина: ${esc(o.reason)}`:''}</div>
- <div class="media-admin-actions"><button class="btn t s" data-media-chat="${esc(o.uid||'')}">Чат с пользователем</button>${st==='pending'?`<button class="btn s" data-media-approve="${esc(id)}">Одобрить и выдать ключ</button><button class="btn d s" data-media-reject="${esc(id)}">Отклонить</button><button class="btn t s" data-media-ban="${esc(id)}">Отклонить и заблокировать</button>`:''}</div></div>`
+ <div class="media-admin-actions"><button class="btn t s" data-media-chat="${esc(o.uid||'')}">Чат с пользователем</button><button class="btn t s" data-media-copy-link="${esc(id)}" ${o.video?'':'disabled'}>Скопировать ссылку</button>${st==='pending'?`<button class="btn s" data-media-approve="${esc(id)}">Одобрить и выдать ключ</button><button class="btn d s" data-media-reject="${esc(id)}">Отклонить</button><button class="btn t s" data-media-ban="${esc(id)}">Отклонить и заблокировать</button>`:''}</div></div>`
 }
 async function mediaPaintAdmin(){const box=g('mediaAdminList');if(!box||!isAdmin)return;const all=Object.entries(MEDIA_APPS).sort((a,b)=>(b[1]?.ts||0)-(a[1]?.ts||0));if(!all.length){box.innerHTML='<div class="empty">Заявок пока нет</div>';return}const rows=await Promise.all(all.map(async([id,o])=>{let priv={};try{priv=(await get(ref(db,'mediaPayoutPrivate/'+id))).val()||{}}catch(e){}return mediaAdminCard(id,{...o,bank:priv.bank,card:priv.card})}));box.innerHTML=rows.join('')}
 function mediaWatchAdmin(){if(!isAdmin||mediaAdminOff)return;mediaAdminOff=onValue(query(ref(db,'mediaApplications'),limitToLast(200)),snap=>{MEDIA_APPS={};snap.forEach(x=>{MEDIA_APPS[x.key]=x.val()||{}});mediaPaintAdmin()},()=>{const box=g('mediaAdminList');if(box)box.innerHTML='<div class="empty">Нет доступа к mediaApplications. Проверьте правила Firebase.</div>'});offs.push(mediaAdminOff)}
 g('mediaAdminList')?.addEventListener('click',async e=>{
- const b=e.target.closest('button[data-media-approve],button[data-media-reject],button[data-media-ban]');if(!b||!isAdmin)return;
+ const b=e.target.closest('button[data-media-copy-link],button[data-media-approve],button[data-media-reject],button[data-media-ban]');if(!b||!isAdmin)return;
+ if(b.dataset.mediaCopyLink){
+  const app=MEDIA_APPS[b.dataset.mediaCopyLink],url=String(app?.video||'').trim();
+  if(!url)return toast('В заявке нет ссылки на ролик');
+  try{
+   if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(url);
+   else if(window.Android&&Android.copyText)Android.copyText(url);
+   else {const t=document.createElement('textarea');t.value=url;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}
+   toast('Ссылка на ролик скопирована');
+  }catch(err){toast('Не удалось скопировать ссылку')}
+  return;
+ }
  const id=b.dataset.mediaApprove||b.dataset.mediaReject||b.dataset.mediaBan,o=MEDIA_APPS[id];if(!o||o.status!=='pending')return;b.disabled=true;
  try{
   if(b.dataset.mediaApprove){const tier=mediaTier(o.views);if(!tier)throw new Error('Просмотры не соответствуют условиям программы.');const issued=await issue(o.uid,tier.days,'FLUX_MEDIA');await update(ref(db,'mediaApplications/'+id),{status:'approved',key:issued.key,exp:issued.exp,reviewedAt:serverTimestamp(),reviewedBy:uid});await set(ref(db,'mediaUserLatest/'+o.uid),{status:'approved',key:issued.key,exp:issued.exp,ts:serverTimestamp()});toast('Заявка одобрена, ключ выдан')}
