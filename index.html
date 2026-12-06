@@ -1118,7 +1118,7 @@ function rulesText(a){const A=a||'ВАШ_UID',adm=`auth != null && auth.uid === 
   '.write':false,
   users:{'.read':adm,'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':'auth != null && auth.uid === $uid',name:{'.validate':'newData.isString() && newData.val().length <= 48'},telegramUsername:{'.validate':'newData.isString() && newData.val().matches(/^@[A-Za-z0-9_]{5,32}$/)'}}},
   mediaApplications:{'.read':adm,'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'pending' && newData.child('tiktok').isString() && newData.child('video').isString() && newData.child('views').isNumber())`}},
-  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.validate':"newData.hasChildren(['sender','ts']) && newData.child('sender').val() === auth.uid && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length <= 1900000))"}}}},
+  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.validate':`newData.hasChildren(['sender','ts']) && (newData.child('sender').val() === auth.uid || auth.uid === '${A}') && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length > 0 && newData.child('photo').val().length <= 1900000))`}}}},
   mediaBans:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':adm}},
   mediaPayoutPrivate:{'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && root.child('mediaApplications/'+$id+'/uid').val() === auth.uid && newData.child('uid').val() === auth.uid)`}},
   mediaUserLatest:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`${adm} || (auth != null && auth.uid === $uid && newData.child('status').val() === 'pending' && (!data.exists() || data.child('status').val() !== 'pending'))`}},
@@ -1864,12 +1864,17 @@ async function mediaChatSendMessage(){
  const textMsg=g('mediaChatText').value.trim(),file=mediaChatPhotoFile;if(!textMsg&&!file)return;
  mediaChatBusy=true;g('mediaChatSend').disabled=true;
  try{
-  const message={sender:activeUid,ts:Date.now()};if(textMsg)message.text=textMsg;if(file)message.photo=await mediaChatImageData(file);
-  await set(push(ref(db,'mediaChats/'+mediaChatUid+'/messages')),message);
+  if(textMsg.length>1500)throw new Error('Сообщение слишком длинное. Максимум — 1500 символов.');
+  const chatPath='mediaChats/'+mediaChatUid+'/messages';
+  const message={sender:activeUid,ts:Date.now()};
+  if(textMsg)message.text=textMsg;
+  if(file)message.photo=await mediaChatImageData(file);
+  const messageRef=push(ref(db,chatPath));
+  await set(messageRef,message);
   g('mediaChatText').value='';mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;mediaChatReleasePreview();
  }catch(e){
   let msg=e?.message||'ошибка';
-  if(e?.code==='PERMISSION_DENIED'||/permission_denied/i.test(msg))msg='Firebase Rules запретили запись. Обновите правила Realtime Database для mediaChats.';
+  if(e?.code==='PERMISSION_DENIED'||/permission_denied/i.test(msg))msg='Firebase запретил запись в mediaChats. Опубликуйте обновлённые Rules из этого файла и проверьте, что ADMIN_UID совпадает с UID администратора.';
   else if(e?.code==='NETWORK_ERROR'||/network/i.test(msg))msg='Нет соединения с Firebase. Проверьте интернет.';
   toast('Не удалось отправить: '+msg);
  }finally{mediaChatBusy=false;g('mediaChatSend').disabled=false}
