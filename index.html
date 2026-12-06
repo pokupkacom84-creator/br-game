@@ -1118,7 +1118,7 @@ function rulesText(a){const A=a||'ВАШ_UID',adm=`auth != null && auth.uid === 
   '.write':false,
   users:{'.read':adm,'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':'auth != null && auth.uid === $uid',name:{'.validate':'newData.isString() && newData.val().length <= 48'},telegramUsername:{'.validate':'newData.isString() && newData.val().matches(/^@[A-Za-z0-9_]{5,32}$/)'}}},
   mediaApplications:{'.read':adm,'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'pending' && newData.child('tiktok').isString() && newData.child('video').isString() && newData.child('views').isNumber())`}},
-  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}') && newData.child('sender').val() === auth.uid` ,'.validate':`newData.hasChildren(['sender','ts']) && newData.child('sender').isString() && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length > 0 && newData.child('photo').val().length <= 1900000))`}}}},
+  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.validate':`newData.hasChildren(['sender','ts']) && newData.child('sender').isString() && newData.child('sender').val() === auth.uid && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length > 0 && newData.child('photo').val().length <= 1900000))`}}}},
   mediaBans:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':adm}},
   mediaPayoutPrivate:{'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && root.child('mediaApplications/'+$id+'/uid').val() === auth.uid && newData.child('uid').val() === auth.uid)`}},
   mediaUserLatest:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`${adm} || (auth != null && auth.uid === $uid && newData.child('status').val() === 'pending' && (!data.exists() || data.child('status').val() !== 'pending'))`}},
@@ -1858,26 +1858,38 @@ async function mediaChatImageData(file){
  return data;
 }
 async function mediaChatSendMessage(){
- if(mediaChatBusy)return;const activeUid=auth.currentUser?.uid;
- if(!activeUid){toast('Сначала войдите в аккаунт');return}
- if(!mediaChatUid||(!isAdmin&&mediaChatUid!==activeUid)){toast('Нет доступа к этому чату');return}
- const textMsg=g('mediaChatText').value.trim(),file=mediaChatPhotoFile;if(!textMsg&&!file)return;
- mediaChatBusy=true;g('mediaChatSend').disabled=true;
+ if(mediaChatBusy)return;
+ const activeUid=auth.currentUser?.uid;
+ if(!activeUid){toast('Нет активной авторизации Firebase. Выйдите и войдите по почте.');return}
+ if(!mediaChatUid){toast('Не выбран диалог. Закройте чат и откройте его заново.');return}
+ if(!isAdmin&&mediaChatUid!==activeUid){toast('Нет доступа к этому диалогу');return}
+ if(isAdmin&&activeUid!==ADMIN_UID){toast('Аккаунт не совпадает с ADMIN_UID в файле.');return}
+ const textMsg=g('mediaChatText').value.trim(),file=mediaChatPhotoFile;
+ if(!textMsg&&!file)return;
+ if(textMsg.length>1500){toast('Максимум 1500 символов.');return}
+ const sendBtn=g('mediaChatSend');
+ mediaChatBusy=true;sendBtn.disabled=true;sendBtn.textContent='…';
  try{
-  if(textMsg.length>1500)throw new Error('Сообщение слишком длинное. Максимум — 1500 символов.');
   const chatPath='mediaChats/'+mediaChatUid+'/messages';
-  const message={sender:isAdmin?ADMIN_UID:activeUid,ts:Date.now()};
+  const message={sender:activeUid,ts:Date.now()};
   if(textMsg)message.text=textMsg;
   if(file)message.photo=await mediaChatImageData(file);
   const messageRef=push(ref(db,chatPath));
   await set(messageRef,message);
-  g('mediaChatText').value='';mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;mediaChatReleasePreview();
+  g('mediaChatText').value='';
+  mediaChatPhotoFile=null;
+  g('mediaChatPhoto').value='';
+  g('mediaChatPreview').hidden=true;
+  mediaChatReleasePreview();
  }catch(e){
-  let msg=e?.message||'ошибка';
-  if(e?.code==='PERMISSION_DENIED'||/permission_denied/i.test(msg))msg='Firebase запретил запись в mediaChats. Опубликуйте обновлённые Rules из этого файла и проверьте, что ADMIN_UID совпадает с UID администратора.';
-  else if(e?.code==='NETWORK_ERROR'||/network/i.test(msg))msg='Нет соединения с Firebase. Проверьте интернет.';
-  toast('Не удалось отправить: '+msg+(e?.code?' ['+e.code+']':''));
- }finally{mediaChatBusy=false;g('mediaChatSend').disabled=false}
+  const code=e?.code||'';
+  let msg=e?.message||String(e)||'Неизвестная ошибка';
+  if(code==='PERMISSION_DENIED'||/permission_denied/i.test(msg))msg='Permission denied: Firebase Rules не разрешили запись/чтение в mediaChats. Полностью опубликуйте Rules из этого файла.';
+  else if(code==='NETWORK_ERROR'||/network/i.test(msg))msg='Нет соединения с Firebase. Проверьте интернет.';
+  toast('Не удалось отправить: '+msg+(code?' ['+code+']':''));
+ }finally{
+  mediaChatBusy=false;sendBtn.disabled=false;sendBtn.textContent='➤';
+ }
 }
 g('mediaChatSend')?.addEventListener('click',mediaChatSendMessage);
 g('mediaChatText')?.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();mediaChatSendMessage()}});
