@@ -1826,10 +1826,14 @@ function mediaChatOpen(targetUid){
  mediaChatOff=onValue(query(ref(db,'mediaChats/'+targetUid+'/messages'),limitToLast(150)),snap=>{
   const rows=[];snap.forEach(x=>rows.push({id:x.key,...(x.val()||{})}));const box=g('mediaChatMessages');
   if(!rows.length){box.innerHTML='<div class="empty">Чат создан. Напишите администрации первое сообщение.</div>';return}
+  const currentUid=auth.currentUser?.uid||uid||'';
+  const ownSenderIds=new Set([currentUid,uid,isAdmin?ADMIN_UID:''].filter(Boolean));
   box.innerHTML=rows.map(m=>{
-   const mine=m.sender===auth.currentUser?.uid,stamp=typeof m.ts==='number'?m.ts:0;
+   // On the admin screen, accept both the authenticated UID and configured admin UID
+   // as the local sender; on the user screen only the signed-in user's UID is local.
+   const mine=ownSenderIds.has(m.sender),stamp=typeof m.ts==='number'?m.ts:0;
    const time=stamp?new Date(stamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
-   const who=m.sender===auth.currentUser?.uid?'Вы':(m.sender===ADMIN_UID?'Администрация':'Пользователь');
+   const who=mine?'Вы':(m.sender===ADMIN_UID?'Администрация':'Пользователь');
    return `<div class="media-chat-bubble ${mine?'mine':''}">${m.photo?`<img src="${esc(m.photo)}" alt="Фото в сообщении" loading="lazy">`:''}${m.text?`<div>${esc(m.text)}</div>`:''}<div class="meta">${who}${time?' · '+time:''}</div></div>`;
   }).join('');requestAnimationFrame(()=>{box.scrollTop=box.scrollHeight});
  },e=>{
