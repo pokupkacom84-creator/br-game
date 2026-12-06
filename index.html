@@ -183,6 +183,7 @@ nav button.on .pill{background:var(--sc);color:var(--onsc)}
 .media-chat-preview{position:relative;padding:8px 16px;background:var(--s1)}
 .media-chat-preview img{height:74px;width:74px;object-fit:cover;border-radius:12px}
 .media-chat-preview button{position:absolute;top:2px;left:82px;width:24px;height:24px;border:0;border-radius:50%;background:var(--err);color:white}
+.media-chat-compose textarea{font-family:inherit;line-height:1.35;max-height:110px;overflow-y:auto}.media-chat-bubble img{width:auto;height:auto;max-width:100%;max-height:320px;object-fit:contain}
 @media(prefers-reduced-motion:no-preference){.media-chat-bubble{animation:chatIn .22s var(--expressive-ease)}@keyframes chatIn{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:none}}}
 
 /* Material You 3 Expressive — complete tonal system */
@@ -1117,7 +1118,7 @@ function rulesText(a){const A=a||'ВАШ_UID',adm=`auth != null && auth.uid === 
   '.write':false,
   users:{'.read':adm,'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':'auth != null && auth.uid === $uid',name:{'.validate':'newData.isString() && newData.val().length <= 48'},telegramUsername:{'.validate':'newData.isString() && newData.val().matches(/^@[A-Za-z0-9_]{5,32}$/)'}}},
   mediaApplications:{'.read':adm,'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'pending' && newData.child('tiktok').isString() && newData.child('video').isString() && newData.child('views').isNumber())`}},
-  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.validate':"newData.hasChildren(['sender','ts']) && newData.child('sender').val() === auth.uid && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length <= 2000000))"}}}},
+  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.validate':"newData.hasChildren(['sender','ts']) && newData.child('sender').val() === auth.uid && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length <= 1900000))"}}}},
   mediaBans:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':adm}},
   mediaPayoutPrivate:{'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && root.child('mediaApplications/'+$id+'/uid').val() === auth.uid && newData.child('uid').val() === auth.uid)`}},
   mediaUserLatest:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`${adm} || (auth != null && auth.uid === $uid && newData.child('status').val() === 'pending' && (!data.exists() || data.child('status').val() !== 'pending'))`}},
@@ -1815,7 +1816,8 @@ function mediaStatusText(s){return ({pending:'На рассмотрении',app
 function mediaShowMine(v){const box=g('mediaMyStatus');if(!box)return;g('mediaChatEntry').hidden=!v;if(!v){box.innerHTML='';return}box.innerHTML=`<div class="status ${v.status==='approved'?'o':v.status==='rejected'||v.status==='banned'?'e':'w'}">${esc(mediaStatusText(v.status))}${v.key?`<div class="keybox">${esc(v.key)}</div>`:''}${v.reason?`<div style="margin-top:5px">${esc(v.reason)}</div>`:''}</div>`}
 function mediaWatchMine(){if(!uid||KS)return;const off=onValue(ref(db,'mediaUserLatest/'+uid),snap=>mediaShowMine(snap.val()),()=>{});offs.push(off)}
 
-let mediaChatUid=null,mediaChatOff=null,mediaChatPhotoFile=null,mediaChatBusy=false;
+let mediaChatUid=null,mediaChatOff=null,mediaChatPhotoFile=null,mediaChatBusy=false,mediaChatObjectUrl=null;
+function mediaChatReleasePreview(){if(mediaChatObjectUrl){URL.revokeObjectURL(mediaChatObjectUrl);mediaChatObjectUrl=null}}
 function mediaChatOpen(targetUid){
  if(!targetUid||(!isAdmin&&targetUid!==uid)){toast('Нет доступа к этому чату');return}
  mediaChatUid=targetUid;g('mediaChatSubtitle').textContent=isAdmin?'Диалог с пользователем':'Поддержка Media Creator';
@@ -1824,9 +1826,16 @@ function mediaChatOpen(targetUid){
  mediaChatOff=onValue(query(ref(db,'mediaChats/'+targetUid+'/messages'),limitToLast(150)),snap=>{
   const rows=[];snap.forEach(x=>rows.push({id:x.key,...(x.val()||{})}));const box=g('mediaChatMessages');
   if(!rows.length){box.innerHTML='<div class="empty">Чат создан. Напишите администрации первое сообщение.</div>';return}
-  box.innerHTML=rows.map(m=>`<div class="media-chat-bubble ${m.sender===uid?'mine':''}">${m.photo?`<img src="${esc(m.photo)}" alt="Фото в сообщении" loading="lazy">`:''}${m.text?`<div>${esc(m.text)}</div>`:''}<div class="meta">${m.sender===ADMIN_UID?'Администрация':m.sender===targetUid?'Вы':'Участник'} · ${m.ts?new Date(m.ts).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'…'}</div></div>`).join('');
-  box.scrollTop=box.scrollHeight;
- },e=>{g('mediaChatMessages').innerHTML='<div class="empty">Ошибка загрузки чата: '+esc(e.message||e.code||'нет доступа')+'</div>';});
+  box.innerHTML=rows.map(m=>{
+   const mine=m.sender===auth.currentUser?.uid,stamp=typeof m.ts==='number'?m.ts:0;
+   const time=stamp?new Date(stamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+   const who=m.sender===auth.currentUser?.uid?'Вы':(m.sender===ADMIN_UID?'Администрация':'Пользователь');
+   return `<div class="media-chat-bubble ${mine?'mine':''}">${m.photo?`<img src="${esc(m.photo)}" alt="Фото в сообщении" loading="lazy">`:''}${m.text?`<div>${esc(m.text)}</div>`:''}<div class="meta">${who}${time?' · '+time:''}</div></div>`;
+  }).join('');requestAnimationFrame(()=>{box.scrollTop=box.scrollHeight});
+ },e=>{
+  const reason=e?.code==='PERMISSION_DENIED'?'Нет доступа к переписке. Проверьте раздел mediaChats в Firebase Rules.':(e?.message||e?.code||'неизвестная ошибка');
+  g('mediaChatMessages').innerHTML='<div class="empty">Не удалось загрузить чат: '+esc(reason)+'</div>';
+ });
 }
 function mediaChatClose(){g('mediaChatOverlay').hidden=true;if(mediaChatOff){mediaChatOff();mediaChatOff=null}mediaChatUid=null}
 g('mediaOpenChat')?.addEventListener('click',()=>mediaChatOpen(uid));
@@ -1835,11 +1844,19 @@ g('mediaChatOverlay')?.addEventListener('click',e=>{if(e.target===g('mediaChatOv
 g('mediaChatAttach')?.addEventListener('click',()=>g('mediaChatPhoto').click());
 g('mediaChatPhoto')?.addEventListener('change',()=>{
  const f=g('mediaChatPhoto').files?.[0];mediaChatPhotoFile=f||null;
- if(!f){g('mediaChatPreview').hidden=true;return}
- if(!f.type.startsWith('image/')||f.size>8*1024*1024){mediaChatPhotoFile=null;g('mediaChatPhoto').value='';toast('Выберите изображение до 8 МБ');return}
- const u=URL.createObjectURL(f);g('mediaChatPreviewImg').src=u;g('mediaChatPreview').hidden=false;
+ if(!f){g('mediaChatPreview').hidden=true;mediaChatReleasePreview();return}
+ if(!f.type.startsWith('image/')||f.size>8*1024*1024){mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;toast('Выберите изображение до 8 МБ');return}
+ mediaChatReleasePreview();mediaChatObjectUrl=URL.createObjectURL(f);g('mediaChatPreviewImg').src=mediaChatObjectUrl;g('mediaChatPreview').hidden=false;
 });
-g('mediaChatRemovePhoto')?.addEventListener('click',()=>{mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true});
+g('mediaChatRemovePhoto')?.addEventListener('click',()=>{mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;mediaChatReleasePreview()});
+async function mediaChatImageData(file){
+ const bitmap=await createImageBitmap(file),maxSide=1280,scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+ let quality=.82,data='';for(let i=0;i<7;i++){data=canvas.toDataURL('image/jpeg',quality);if(data.length<=1750000)break;quality-=.1}
+ if(data.length>1900000)throw new Error('Фото слишком большое даже после сжатия. Выберите другое изображение.');
+ return data;
+}
 async function mediaChatSendMessage(){
  if(mediaChatBusy)return;const activeUid=auth.currentUser?.uid;
  if(!activeUid){toast('Сначала войдите в аккаунт');return}
@@ -1847,15 +1864,15 @@ async function mediaChatSendMessage(){
  const textMsg=g('mediaChatText').value.trim(),file=mediaChatPhotoFile;if(!textMsg&&!file)return;
  mediaChatBusy=true;g('mediaChatSend').disabled=true;
  try{
-  let photoUrl='';
-  if(file){const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-80)||'image.jpg';
-   const imageRef=storageRef(storage,`mediaChats/${mediaChatUid}/${Date.now()}_${safeName}`);
-   const uploaded=await uploadBytes(imageRef,file,{contentType:file.type});photoUrl=await getDownloadURL(uploaded.ref)}
-  const message={sender:activeUid,ts:serverTimestamp()};if(textMsg)message.text=textMsg;if(photoUrl)message.photo=photoUrl;
+  const message={sender:activeUid,ts:Date.now()};if(textMsg)message.text=textMsg;if(file)message.photo=await mediaChatImageData(file);
   await set(push(ref(db,'mediaChats/'+mediaChatUid+'/messages')),message);
-  g('mediaChatText').value='';mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;
- }catch(e){let msg=e.message||'ошибка';if(e.code==='PERMISSION_DENIED'||/permission_denied/i.test(msg))msg='Firebase Rules запретили запись. Опубликуйте обновлённые правила Realtime Database.';else if(e.code==='storage/unauthorized')msg='Firebase Storage Rules запретили загрузку фото.';toast('Не удалось отправить: '+msg)}
- finally{mediaChatBusy=false;g('mediaChatSend').disabled=false}
+  g('mediaChatText').value='';mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;mediaChatReleasePreview();
+ }catch(e){
+  let msg=e?.message||'ошибка';
+  if(e?.code==='PERMISSION_DENIED'||/permission_denied/i.test(msg))msg='Firebase Rules запретили запись. Обновите правила Realtime Database для mediaChats.';
+  else if(e?.code==='NETWORK_ERROR'||/network/i.test(msg))msg='Нет соединения с Firebase. Проверьте интернет.';
+  toast('Не удалось отправить: '+msg);
+ }finally{mediaChatBusy=false;g('mediaChatSend').disabled=false}
 }
 g('mediaChatSend')?.addEventListener('click',mediaChatSendMessage);
 g('mediaChatText')?.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();mediaChatSendMessage()}});
