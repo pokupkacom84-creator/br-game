@@ -1554,10 +1554,14 @@ function packAvatar(f){return new Promise((res,rej)=>{
   im.src=u
 })}
 function paintProfileAvatar(data){
-  const el=g('av');if(!el)return;
+  const el=g('av');
   const src=typeof data==='string'&&IMG_RE.test(data)?data:'';
-  if(src){el.style.backgroundImage=`url("${src}")`;el.classList.add('has-photo');el.textContent='';}
-  else{el.style.backgroundImage='';el.classList.remove('has-photo');const n=(g('pName')?.textContent||'?').trim();el.textContent=(n[0]||'?').toUpperCase();}
+  if(el){
+    if(src){el.style.backgroundImage=`url("${src}")`;el.classList.add('has-photo');el.textContent='';}
+    else{el.style.backgroundImage='';el.classList.remove('has-photo');const n=(g('pName')?.textContent||'?').trim();el.textContent=(n[0]||'?').toUpperCase();}
+  }
+  // Передаём тот же аватар в Java-часть приложения для вотермарки.
+  try{if(window.FluxNative&&typeof FluxNative.setAvatarData==='function')FluxNative.setAvatarData(src);}catch(e){}
 }
 if(g('profileAvatarChoose')&&g('profileAvatarFile')){
   g('profileAvatarChoose').onclick=()=>{if(!auth.currentUser||!uid||KS){toast('Войдите через аккаунт, чтобы изменить фото');return;}g('profileAvatarFile').click()};
