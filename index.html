@@ -354,6 +354,37 @@ nav{height:92px;background:var(--s1);border-top:1px solid var(--ov);backdrop-fil
 #av{background-position:center;background-size:cover;background-repeat:no-repeat;overflow:hidden}
 #av.has-photo{color:transparent!important;text-shadow:none!important}
 #profileAvatarChoose{display:flex;min-width:132px}
+
+/* FluxDialog — messenger-grade chat layout */
+.media-chat-window{background:var(--bg);isolation:isolate}
+.media-chat-head{height:auto;min-height:76px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;gap:11px;border-bottom:1px solid var(--ov);box-shadow:none}
+.media-chat-back{font-size:0;display:grid;place-items:center;flex:none}
+.media-chat-back:before{content:"‹";font-size:34px;line-height:1;margin-top:-4px}
+.media-chat-avatar{width:46px;height:46px;border-radius:50%;background:linear-gradient(145deg,var(--p),var(--sc));box-shadow:0 3px 12px #0002}
+.media-chat-info{margin:10px auto 4px;max-width:calc(100% - 36px);background:var(--s2);border:1px solid var(--ov);border-radius:16px;padding:8px 13px}
+.media-chat-messages{padding:12px 13px 18px;gap:5px;background-image:radial-gradient(color-mix(in srgb,var(--p) 5%,transparent) 1px,transparent 1px);background-size:18px 18px}
+.media-chat-day{display:flex;justify-content:center;margin:10px 0 7px}.media-chat-day span{font-size:11px;font-weight:600;color:var(--onv);background:var(--s2);border:1px solid var(--ov);padding:5px 11px;border-radius:20px}
+.media-chat-bubble{max-width:min(86%,360px);padding:10px 12px 6px;border-radius:19px;margin:2px 0;box-shadow:0 1px 2px #0002;line-height:1.42}
+.media-chat-bubble.mine{background:var(--pc);border:1px solid color-mix(in srgb,var(--p) 14%,transparent);border-bottom-right-radius:6px}
+.media-chat-bubble:not(.mine){border-bottom-left-radius:6px}
+.media-chat-text{font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.media-chat-bubble .meta{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:5px;font-size:10px;opacity:.62;line-height:1}
+.media-chat-bubble .meta time{font-variant-numeric:tabular-nums}
+.chat-check{letter-spacing:-3px;font-size:11px;color:var(--tg-blue);font-weight:800;padding-right:2px}
+.media-chat-photo-link{display:block;margin:-2px -3px 6px}.media-chat-bubble img{max-width:100%;max-height:340px;border-radius:13px;margin:0;display:block}
+.media-chat-compose{gap:9px;padding:9px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ov);box-shadow:0 -4px 18px #00008}
+.media-chat-attach,.media-chat-send{width:46px;height:46px;border-radius:50%;font-size:23px;transition:transform .15s,opacity .15s}
+.media-chat-attach:active,.media-chat-send:active{transform:scale(.92)}
+.media-chat-send:disabled{opacity:.55}
+.media-chat-compose textarea{min-height:46px;max-height:110px;border:1px solid var(--ov);border-radius:23px;padding:13px 16px;font-size:15px;line-height:1.35;background:var(--s2)}
+.media-chat-compose textarea:focus{border-color:var(--p);box-shadow:0 0 0 3px color-mix(in srgb,var(--p) 13%,transparent)}
+.media-chat-preview{border-top:1px solid var(--ov);padding:9px 14px}.media-chat-preview img{height:76px;width:76px;border-radius:14px;object-fit:cover}
+.media-chat-empty,.media-chat-error{margin:auto;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:30px 24px;color:var(--onv)}
+.media-chat-empty>span{width:54px;height:54px;border-radius:19px;background:var(--sc);color:var(--onsc);display:grid;place-items:center;font-size:27px}
+.media-chat-empty b,.media-chat-error b{font-size:15px;color:var(--on)}.media-chat-empty small,.media-chat-error span{font-size:13px;line-height:1.45;max-width:270px}
+.media-chat-error .btn{margin-top:8px}
+@media(prefers-reduced-motion:no-preference){.media-chat-bubble{animation:chatIn .18s ease-out}}
+
 </style>
 
 
@@ -1213,7 +1244,7 @@ function rulesText(a){const A=a||'ВАШ_UID',adm=`auth != null && auth.uid === 
   '.write':false,
   users:{'.read':adm,'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':'auth != null && auth.uid === $uid',name:{'.validate':'newData.isString() && newData.val().length <= 48'},telegramUsername:{'.validate':'newData.isString() && newData.val().matches(/^@[A-Za-z0-9_]{5,32}$/)'}}},
   mediaApplications:{'.read':adm,'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'pending' && newData.child('tiktok').isString() && newData.child('video').isString() && newData.child('views').isNumber())`}},
-  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.validate':`newData.hasChildren(['sender','ts']) && newData.child('sender').isString() && newData.child('sender').val() === auth.uid && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length > 0 && newData.child('photo').val().length <= 1900000))`}}}},
+  mediaChats:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,messages:{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'$mid':{'.write':`auth != null && (auth.uid === $uid || auth.uid === '${A}') && !data.exists() && newData.child('sender').val() === auth.uid`,'.validate':`newData.hasChildren(['sender','ts']) && newData.child('sender').isString() && newData.child('sender').val() === auth.uid && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 1500) || (newData.child('photo').isString() && newData.child('photo').val().length > 0 && newData.child('photo').val().length <= 1900000))`}}}},
   mediaBans:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':adm}},
   mediaPayoutPrivate:{'$id':{'.read':adm,'.write':`${adm} || (!data.exists() && auth != null && root.child('mediaApplications/'+$id+'/uid').val() === auth.uid && newData.child('uid').val() === auth.uid)`}},
   mediaUserLatest:{'$uid':{'.read':`auth != null && (auth.uid === $uid || auth.uid === '${A}')`,'.write':`${adm} || (auth != null && auth.uid === $uid && newData.child('status').val() === 'pending' && (!data.exists() || data.child('status').val() !== 'pending'))`}},
@@ -1899,32 +1930,45 @@ function mediaStatusText(s){return ({pending:'На рассмотрении',app
 function mediaShowMine(v){const box=g('mediaMyStatus');if(!box)return;g('mediaChatEntry').hidden=!v;if(!v){box.innerHTML='';return}box.innerHTML=`<div class="status ${v.status==='approved'?'o':v.status==='rejected'||v.status==='banned'?'e':'w'}">${esc(mediaStatusText(v.status))}${v.key?`<div class="keybox">${esc(v.key)}</div>`:''}${v.reason?`<div style="margin-top:5px">${esc(v.reason)}</div>`:''}</div>`}
 function mediaWatchMine(){if(!uid||KS)return;const off=onValue(ref(db,'mediaUserLatest/'+uid),snap=>mediaShowMine(snap.val()),()=>{});offs.push(off)}
 
-let mediaChatUid=null,mediaChatOff=null,mediaChatPhotoFile=null,mediaChatBusy=false,mediaChatObjectUrl=null;
+let mediaChatUid=null,mediaChatOff=null,mediaChatPhotoFile=null,mediaChatBusy=false,mediaChatObjectUrl=null,mediaChatLastCount=0;
 function mediaChatReleasePreview(){if(mediaChatObjectUrl){URL.revokeObjectURL(mediaChatObjectUrl);mediaChatObjectUrl=null}}
+function mediaChatScroll(force=false){const box=g('mediaChatMessages');if(!box)return;const near=box.scrollHeight-box.scrollTop-box.clientHeight<150;if(force||near)requestAnimationFrame(()=>{box.scrollTop=box.scrollHeight})}
+function mediaChatDay(ts){const d=new Date(ts),today=new Date();if(d.toDateString()===today.toDateString())return 'Сегодня';const y=new Date();y.setDate(y.getDate()-1);if(d.toDateString()===y.toDateString())return 'Вчера';return d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}
+function mediaChatRender(rows){
+ const box=g('mediaChatMessages'),currentUid=auth.currentUser?.uid||uid||'',ownSenderIds=new Set([currentUid,uid,isAdmin?ADMIN_UID:''].filter(Boolean));
+ if(!rows.length){box.innerHTML='<div class="media-chat-empty"><span>✦</span><b>Пока нет сообщений</b><small>Напишите первое сообщение — оно появится здесь</small></div>';mediaChatLastCount=0;return}
+ const wasNear=box.scrollHeight-box.scrollTop-box.clientHeight<150,oldCount=mediaChatLastCount;let day='';
+ box.innerHTML=rows.map(m=>{
+  const mine=ownSenderIds.has(m.sender),stamp=Number(m.ts)||0,nextDay=stamp?mediaChatDay(stamp):'';
+  let sep='';if(nextDay&&nextDay!==day){day=nextDay;sep=`<div class="media-chat-day"><span>${esc(day)}</span></div>`}
+  const time=stamp?new Date(stamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+  const who=mine?'Вы':(m.sender===ADMIN_UID?'Администрация':'Пользователь');
+  const body=m.photo?`<a class="media-chat-photo-link" href="${esc(m.photo)}" target="_blank" rel="noopener"><img src="${esc(m.photo)}" alt="Фото в сообщении" loading="lazy"></a>`:'';
+  return `${sep}<article class="media-chat-bubble ${mine?'mine':''}">${body}${m.text?`<div class="media-chat-text">${esc(m.text).replace(/\n/g,'<br>')}</div>`:''}<div class="meta"><span>${who}</span><time>${time}</time>${mine?'<span class="chat-check" aria-label="Отправлено">✓✓</span>':''}</div></article>`;
+ }).join('');
+ if(wasNear||rows.length>oldCount)mediaChatScroll(true);mediaChatLastCount=rows.length;
+}
 function mediaChatOpen(targetUid){
- if(!targetUid||(!isAdmin&&targetUid!==uid)){toast('Нет доступа к этому чату');return}
- mediaChatUid=targetUid;g('mediaChatSubtitle').textContent=isAdmin?'Диалог с пользователем':'Поддержка Media Creator';
- g('mediaChatOverlay').hidden=false;g('mediaChatMessages').innerHTML='<div class="empty">Загрузка сообщений…</div>';
+ const current=auth.currentUser?.uid;
+ if(!current){toast('Сначала войдите в аккаунт');return}
+ if(!targetUid||(!isAdmin&&targetUid!==current)){toast('Нет доступа к этому чату');return}
+ if(isAdmin&&current!==ADMIN_UID){toast('Администраторский аккаунт не совпадает с ADMIN_UID');return}
+ mediaChatUid=targetUid;mediaChatLastCount=0;
+ g('mediaChatSubtitle').textContent=isAdmin?'Диалог с пользователем':'Поддержка Media Creator';
+ g('mediaChatOverlay').hidden=false;document.body.style.overflow='hidden';
+ g('mediaChatMessages').innerHTML='<div class="empty">Загрузка сообщений…</div>';
+ g('mediaChatText').value='';g('mediaChatText').focus({preventScroll:true});
  if(mediaChatOff){mediaChatOff();mediaChatOff=null}
- mediaChatOff=onValue(query(ref(db,'mediaChats/'+targetUid+'/messages'),limitToLast(150)),snap=>{
-  const rows=[];snap.forEach(x=>rows.push({id:x.key,...(x.val()||{})}));const box=g('mediaChatMessages');
-  if(!rows.length){box.innerHTML='<div class="empty">Чат создан. Напишите администрации первое сообщение.</div>';return}
-  const currentUid=auth.currentUser?.uid||uid||'';
-  const ownSenderIds=new Set([currentUid,uid,isAdmin?ADMIN_UID:''].filter(Boolean));
-  box.innerHTML=rows.map(m=>{
-   // On the admin screen, accept both the authenticated UID and configured admin UID
-   // as the local sender; on the user screen only the signed-in user's UID is local.
-   const mine=ownSenderIds.has(m.sender),stamp=typeof m.ts==='number'?m.ts:0;
-   const time=stamp?new Date(stamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
-   const who=mine?'Вы':(m.sender===ADMIN_UID?'Администрация':'Пользователь');
-   return `<div class="media-chat-bubble ${mine?'mine':''}">${m.photo?`<img src="${esc(m.photo)}" alt="Фото в сообщении" loading="lazy">`:''}${m.text?`<div>${esc(m.text)}</div>`:''}<div class="meta">${who}${time?' · '+time:''}</div></div>`;
-  }).join('');requestAnimationFrame(()=>{box.scrollTop=box.scrollHeight});
+ const messagesQuery=query(ref(db,'mediaChats/'+targetUid+'/messages'),limitToLast(200));
+ mediaChatOff=onValue(messagesQuery,snap=>{
+  const rows=[];snap.forEach(x=>rows.push({id:x.key,...(x.val()||{})}));mediaChatRender(rows);
  },e=>{
-  const reason=e?.code==='PERMISSION_DENIED'?'Нет доступа к переписке. Проверьте раздел mediaChats в Firebase Rules.':(e?.message||e?.code||'неизвестная ошибка');
-  g('mediaChatMessages').innerHTML='<div class="empty">Не удалось загрузить чат: '+esc(reason)+'</div>';
+  const reason=e?.code==='PERMISSION_DENIED'?'Firebase запретил чтение переписки. Проверьте и опубликуйте новые Rules из настроек приложения.':(e?.message||e?.code||'неизвестная ошибка');
+  g('mediaChatMessages').innerHTML='<div class="media-chat-error"><b>Не удалось загрузить сообщения</b><span>'+esc(reason)+'</span><button type="button" class="btn t s" id="mediaChatRetry">Повторить</button></div>';
+  g('mediaChatRetry')?.addEventListener('click',()=>mediaChatOpen(targetUid),{once:true});
  });
 }
-function mediaChatClose(){g('mediaChatOverlay').hidden=true;if(mediaChatOff){mediaChatOff();mediaChatOff=null}mediaChatUid=null}
+function mediaChatClose(){g('mediaChatOverlay').hidden=true;document.body.style.overflow='';if(mediaChatOff){mediaChatOff();mediaChatOff=null}mediaChatUid=null;mediaChatBusy=false;g('mediaChatSend').disabled=false}
 g('mediaOpenChat')?.addEventListener('click',()=>mediaChatOpen(uid));
 g('mediaChatClose')?.addEventListener('click',mediaChatClose);
 g('mediaChatOverlay')?.addEventListener('click',e=>{if(e.target===g('mediaChatOverlay'))mediaChatClose()});
@@ -1932,54 +1976,43 @@ g('mediaChatAttach')?.addEventListener('click',()=>g('mediaChatPhoto').click());
 g('mediaChatPhoto')?.addEventListener('change',()=>{
  const f=g('mediaChatPhoto').files?.[0];mediaChatPhotoFile=f||null;
  if(!f){g('mediaChatPreview').hidden=true;mediaChatReleasePreview();return}
- if(!f.type.startsWith('image/')||f.size>8*1024*1024){mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;toast('Выберите изображение до 8 МБ');return}
+ if(!f.type.startsWith('image/')||f.size>8*1024*1024){mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;mediaChatReleasePreview();toast('Выберите изображение до 8 МБ');return}
  mediaChatReleasePreview();mediaChatObjectUrl=URL.createObjectURL(f);g('mediaChatPreviewImg').src=mediaChatObjectUrl;g('mediaChatPreview').hidden=false;
 });
 g('mediaChatRemovePhoto')?.addEventListener('click',()=>{mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;mediaChatReleasePreview()});
 async function mediaChatImageData(file){
- const bitmap=await createImageBitmap(file),maxSide=1280,scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
- const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
- const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
- let quality=.82,data='';for(let i=0;i<7;i++){data=canvas.toDataURL('image/jpeg',quality);if(data.length<=1750000)break;quality-=.1}
- if(data.length>1900000)throw new Error('Фото слишком большое даже после сжатия. Выберите другое изображение.');
- return data;
+ let bitmap=null,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false}),width=0,height=0;
+ try{if(window.createImageBitmap){bitmap=await createImageBitmap(file);width=bitmap.width;height=bitmap.height;}}
+ catch(e){}
+ if(bitmap){const scale=Math.min(1,1280/Math.max(width,height));canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();}
+ else{const src=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Не удалось прочитать изображение'));reader.readAsDataURL(file)});const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('Не удалось открыть изображение'));im.src=src});const scale=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));ctx.drawImage(img,0,0,canvas.width,canvas.height);}
+ let quality=.82,data='';for(let i=0;i<8;i++){data=canvas.toDataURL('image/jpeg',quality);if(data.length<=1750000)break;quality=Math.max(.35,quality-.08)}
+ if(data.length>1900000)throw new Error('Фото слишком большое после сжатия. Выберите другое изображение.');return data;
 }
 async function mediaChatSendMessage(){
  if(mediaChatBusy)return;
- const activeUid=auth.currentUser?.uid;
- if(!activeUid){toast('Нет активной авторизации Firebase. Выйдите и войдите по почте.');return}
- if(!mediaChatUid){toast('Не выбран диалог. Закройте чат и откройте его заново.');return}
+ const activeUid=auth.currentUser?.uid,textBox=g('mediaChatText'),textMsg=textBox.value.trim(),file=mediaChatPhotoFile;
+ if(!activeUid){toast('Сессия входа истекла. Войдите снова.');return}
+ if(!mediaChatUid){toast('Сначала откройте диалог');return}
  if(!isAdmin&&mediaChatUid!==activeUid){toast('Нет доступа к этому диалогу');return}
- if(isAdmin&&activeUid!==ADMIN_UID){toast('Аккаунт не совпадает с ADMIN_UID в файле.');return}
- const textMsg=g('mediaChatText').value.trim(),file=mediaChatPhotoFile;
- if(!textMsg&&!file)return;
- if(textMsg.length>1500){toast('Максимум 1500 символов.');return}
- const sendBtn=g('mediaChatSend');
- mediaChatBusy=true;sendBtn.disabled=true;sendBtn.textContent='…';
+ if(isAdmin&&activeUid!==ADMIN_UID){toast('Аккаунт не совпадает с ADMIN_UID в файле');return}
+ if(!textMsg&&!file)return;if(textMsg.length>1500){toast('Максимум 1500 символов');return}
+ const sendBtn=g('mediaChatSend');mediaChatBusy=true;sendBtn.disabled=true;sendBtn.textContent='…';
  try{
-  const chatPath='mediaChats/'+mediaChatUid+'/messages';
-  const message={sender:activeUid,ts:Date.now()};
-  if(textMsg)message.text=textMsg;
-  if(file)message.photo=await mediaChatImageData(file);
-  const messageRef=push(ref(db,chatPath));
-  await set(messageRef,message);
-  g('mediaChatText').value='';
-  mediaChatPhotoFile=null;
-  g('mediaChatPhoto').value='';
-  g('mediaChatPreview').hidden=true;
-  mediaChatReleasePreview();
+  const message={sender:activeUid,ts:Date.now()};if(textMsg)message.text=textMsg;if(file)message.photo=await mediaChatImageData(file);
+  if(!auth.currentUser||auth.currentUser.uid!==activeUid)throw new Error('Сессия авторизации изменилась. Войдите снова.');
+  const messageRef=push(ref(db,'mediaChats/'+mediaChatUid+'/messages'));await set(messageRef,message);
+  textBox.value='';textBox.style.height='auto';mediaChatPhotoFile=null;g('mediaChatPhoto').value='';g('mediaChatPreview').hidden=true;mediaChatReleasePreview();vib(12);
  }catch(e){
-  const code=e?.code||'';
-  let msg=e?.message||String(e)||'Неизвестная ошибка';
-  if(code==='PERMISSION_DENIED'||/permission_denied/i.test(msg))msg='Permission denied: Firebase Rules не разрешили запись/чтение в mediaChats. Полностью опубликуйте Rules из этого файла.';
-  else if(code==='NETWORK_ERROR'||/network/i.test(msg))msg='Нет соединения с Firebase. Проверьте интернет.';
-  toast('Не удалось отправить: '+msg+(code?' ['+code+']':''));
- }finally{
-  mediaChatBusy=false;sendBtn.disabled=false;sendBtn.textContent='➤';
- }
+  const code=e?.code||'',raw=e?.message||String(e)||'Неизвестная ошибка';let msg=raw;
+  if(code==='PERMISSION_DENIED'||/permission_denied/i.test(raw))msg='Firebase Rules отклонили отправку. Откройте «Настройка администратора», скопируйте новые правила и опубликуйте их полностью.';
+  else if(/network|unavailable|disconnected/i.test(raw)||code==='NETWORK_ERROR')msg='Нет соединения с Firebase. Проверьте интернет и повторите отправку.';
+  toast('Не удалось отправить: '+msg);
+ }finally{mediaChatBusy=false;sendBtn.disabled=false;sendBtn.textContent='➤'}
 }
 g('mediaChatSend')?.addEventListener('click',mediaChatSendMessage);
 g('mediaChatText')?.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();mediaChatSendMessage()}});
+g('mediaChatText')?.addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,110)+'px'});
 g('mediaAdminList')?.addEventListener('click',e=>{const b=e.target.closest('[data-media-chat]');if(!b||!isAdmin)return;mediaChatOpen(b.dataset.mediaChat)});
 
 g('mediaViews')?.addEventListener('input',()=>{const t=mediaTier(g('mediaViews').value);g('mediaRewardPreview').textContent=t?`Награда: ${t.amount} ₽ · ключ на ${t.days} дней`:'Минимум — 2 000 просмотров'});
@@ -2056,7 +2089,7 @@ g('mediaAdminList')?.addEventListener('click',async e=>{
 <div class="media-chat-overlay" id="mediaChatOverlay" hidden>
  <section class="media-chat-window" role="dialog" aria-modal="true" aria-label="Чат с администрацией">
   <header class="media-chat-head">
-   <button class="media-chat-back" id="mediaChatClose" aria-label="Назад">‹</button>
+   <button class="media-chat-back" id="mediaChatClose" type="button" aria-label="Назад"></button>
    <div class="media-chat-avatar">F</div><div class="media-chat-title"><b>Администрация FluxMod</b><small id="mediaChatSubtitle">Поддержка Media Creator</small></div>
    <span class="media-chat-online">●</span>
   </header>
@@ -2066,7 +2099,7 @@ g('mediaAdminList')?.addEventListener('click',async e=>{
   <footer class="media-chat-compose">
    <button class="media-chat-attach" id="mediaChatAttach" type="button" aria-label="Прикрепить фото">＋</button>
    <input id="mediaChatPhoto" type="file" accept="image/*" hidden>
-   <textarea id="mediaChatText" rows="1" maxlength="1500" placeholder="Сообщение"></textarea>
+   <textarea id="mediaChatText" rows="1" maxlength="1500" placeholder="Сообщение" aria-label="Текст сообщения"></textarea>
    <button class="media-chat-send" id="mediaChatSend" type="button" aria-label="Отправить">➤</button>
   </footer>
  </section>
