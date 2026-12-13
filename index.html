@@ -405,6 +405,27 @@
         </div>
       </div>
 
+      <div class="card" id="menuAccessCard">
+        <div class="promo">
+          <div class="chip a"><svg width="26" height="26"><use href="#i-game"/></svg></div>
+          <div style="flex:1;min-width:0">
+            <div class="t" data-i18n="menu_title">FluxMod Menu</div>
+            <div class="s" data-i18n="menu_desc"></div>
+          </div>
+          <svg width="22" height="22" style="color:var(--muted)"><use href="#i-chevron-r"/></svg>
+        </div>
+        <div id="menuTelegramFallback" hidden style="margin-top:14px">
+          <div style="font-size:15px;font-weight:500;margin-bottom:5px" data-i18n="menu_link_title"></div>
+          <p class="hint" data-i18n="menu_link_desc"></p>
+          <div class="field" style="margin-top:10px"><input id="menuTelegramId" type="text" inputmode="numeric" maxlength="24" autocomplete="off" data-i18n-ph="menu_id_ph"></div>
+          <a href="https://t.me/userinfobot" target="_blank" rel="noopener" style="display:inline-block;color:var(--accent);font-size:13px;margin:2px 4px 10px" data-i18n="menu_id_help"></a>
+        </div>
+        <button class="btn block" id="menuLaunchBtn" type="button" style="margin-top:14px">
+          <svg width="19" height="19"><use href="#i-game"/></svg><span data-i18n="menu_launch"></span>
+        </button>
+        <div class="hint" id="menuAccessHint" style="margin-top:9px"></div>
+      </div>
+
       <div class="section-title" data-i18n="choose_product"></div>
       <div id="homeProducts"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
 
@@ -698,7 +719,7 @@ const I18N = {
 ru: {
   hello: "Привет, {0}", hello0: "Привет", hero_h: "Сколько дней,<br>сколько нужно", hero_p: "Выбирай срок. Чем дольше подписка, тем ниже цена дня.",
   from: "от", for_x: "за {0}", choose_term: "Выбрать срок", choose_product: "Выбери продукт", more_title: "Больше о Flux", more_sub: "Новости сервиса и отзывы пользователей.",
-  channel: "Канал", reviews: "Отзывы", soon: "Товары скоро появятся.", refresh: "Обновить", no_db: "Нет связи с базой данных. Проверь интернет и нажми «Обновить».",
+  channel: "Канал", reviews: "Отзывы", soon: "Товары скоро появятся.", refresh: "Обновить", menu_title: "FluxMod Menu", menu_desc: "Запуск игрового меню доступен только с действующей подпиской и ключом.", menu_launch: "Проверить подписку и запустить", menu_link_title: "Telegram не найден", menu_link_desc: "Открой Flux через Telegram или укажи ID аккаунта, на который оформлена подписка.", menu_id_ph: "Telegram ID", menu_id_help: "Узнать ID в Telegram", menu_no_bridge: "Запусти приложение через Flux на Android.", menu_need_id: "Введи Telegram ID.", no_db: "Нет связи с базой данных. Проверь интернет и нажми «Обновить».",
   nav_home: "Главная", nav_store: "Магазин", nav_profile: "Профиль", nav_admin: "Админ",
   store_title: "Подписка Flux", store_sub: "Выбери категорию, продукт и срок подписки.", empty_title: "Пока пусто",
   custom_ph: "Например, 23", custom_hint: "От 7 до 180 дней. Чем дольше, тем ниже цена дня.",
@@ -734,7 +755,7 @@ ru: {
 en: {
   hello: "Hi, {0}", hello0: "Hello", hero_h: "As many days<br>as you need", hero_p: "Pick a term. The longer the plan, the lower the daily price.",
   from: "from", for_x: "for {0}", choose_term: "Choose a term", choose_product: "Pick a product", more_title: "More about Flux", more_sub: "Service news and user reviews.",
-  channel: "Channel", reviews: "Reviews", soon: "Products are coming soon.", refresh: "Refresh", no_db: "Can't reach the database. Check your connection and tap Refresh.",
+  channel: "Channel", reviews: "Reviews", soon: "Products are coming soon.", refresh: "Refresh", menu_title: "FluxMod Menu", menu_desc: "The game menu requires an active subscription and a valid key.", menu_launch: "Verify subscription and launch", menu_link_title: "Telegram account not detected", menu_link_desc: "Open Flux through Telegram or enter the Telegram ID used for the subscription.", menu_id_ph: "Telegram ID", menu_id_help: "Find your Telegram ID", menu_no_bridge: "Open Flux in the Android app.", menu_need_id: "Enter your Telegram ID.", no_db: "Can't reach the database. Check your connection and tap Refresh.",
   nav_home: "Home", nav_store: "Store", nav_profile: "Profile", nav_admin: "Admin",
   store_title: "Flux subscription", store_sub: "Pick a category, a product and a term.", empty_title: "Nothing here yet",
   custom_ph: "e.g. 23", custom_hint: "From 7 to 180 days. The longer, the lower the daily price.",
@@ -883,7 +904,7 @@ async function load() {
 }
 function renderAll() {
   $("#navAdmin").style.display = isAdmin() ? "flex" : "none";
-  renderUser(); renderHome(); renderStore(); renderProfile();
+  renderUser(); renderHome(); renderStore(); renderProfile(); renderMenuLauncher();
   if (S.tab === "admin") renderAdmin();
   mediaRender();
 }
@@ -1057,6 +1078,61 @@ function renderProfile() {
     if (o) openPay({ order_id: o.id }, o.price - (o.paid_balance || 0));
   });
 }
+function menuKeyFromOrder(order) {
+  if (!order || order.status !== "done") return "";
+  const match = String(order.delivery || "").toUpperCase().match(/FLUX_KEY_[A-Z]{2}[0-9]{3}[A-Z]{2}/);
+  return match ? match[0] : "";
+}
+async function menuOrderFor(uid) {
+  if (tgUser?.id && String(tgUser.id) === String(uid) && S.loaded) {
+    return S.orders.find(o => !!menuKeyFromOrder(o)) || null;
+  }
+  const db = await getDb();
+  const rows = await db.userOrders(String(uid));
+  return rows.find(o => !!menuKeyFromOrder(o)) || null;
+}
+function renderMenuLauncher() {
+  const fallback = $("#menuTelegramFallback");
+  const hint = $("#menuAccessHint");
+  const button = $("#menuLaunchBtn");
+  if (!fallback || !hint || !button) return;
+  fallback.hidden = !!tgUser;
+  if (tgUser) {
+    const order = S.orders.find(o => !!menuKeyFromOrder(o));
+    button.disabled = S.loaded && !order;
+    hint.textContent = !S.loaded ? (LANG === "ru" ? "Проверяем подписку…" : "Checking subscription…") :
+      order ? ((tgUser.first_name || "Telegram") + " · ID " + tgUser.id + " · " + (LANG === "ru" ? "подписка активирована" : "subscription active")) :
+      (LANG === "ru" ? "Для запуска нужна оплаченная подписка с выданным ключом FluxMod." : "A paid subscription with an issued FluxMod key is required.");
+  } else {
+    button.disabled = false;
+    hint.textContent = LANG === "ru" ? "Если аккаунт не определился, укажи Telegram ID. Подписка и ключ будут проверены перед запуском." :
+      "If your account wasn't detected, enter your Telegram ID. The subscription and key will be checked before launch.";
+  }
+}
+$("#menuLaunchBtn").onclick = async () => {
+  const uid = tgUser?.id ? String(tgUser.id) : String($("#menuTelegramId")?.value || "").trim();
+  if (!uid) return toast(t("menu_need_id"));
+  const button = $("#menuLaunchBtn");
+  button.disabled = true;
+  try {
+    const order = await menuOrderFor(uid);
+    if (!order || !menuKeyFromOrder(order)) {
+      toast(LANG === "ru" ? "Оплаченная подписка FluxMod или выданный ключ не найдены." : "No paid FluxMod subscription or issued key was found.");
+      button.disabled = !!tgUser;
+      return;
+    }
+    const native = window.FluxNative;
+    if (!native || typeof native.launch !== "function") {
+      toast(t("menu_no_bridge"));
+      button.disabled = false;
+      return;
+    }
+    native.launch(uid);
+  } catch (e) {
+    toast(LANG === "ru" ? "Не удалось проверить подписку. Попробуй обновить приложение." : "Couldn't verify the subscription. Refresh the app and try again.");
+    button.disabled = false;
+  }
+};
 function flashOk(btn, iconName) { // кнопка на мгновение превращается в «галочку»
   const old = btn.innerHTML;
   btn.classList.add("ok"); btn.innerHTML = ico("check", 18) + `<span>${t("copied2")}</span>`;
