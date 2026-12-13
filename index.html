@@ -1080,7 +1080,7 @@ function renderProfile() {
 }
 function menuKeyFromOrder(order) {
   if (!order || order.status !== "done") return "";
-  const match = String(order.delivery || "").toUpperCase().match(/FLUX_KEY_[A-Z]{2}[0-9]{3}[A-Z]{2}/);
+  const match = String(order.delivery || "").toUpperCase().match(/FLUX-KEY-[A-Z0-9]{5}/);
   return match ? match[0] : "";
 }
 async function menuOrderFor(uid) {
@@ -1127,7 +1127,9 @@ $("#menuLaunchBtn").onclick = async () => {
       button.disabled = false;
       return;
     }
-    native.launch(uid);
+    const issuedKey = menuKeyFromOrder(order);
+    if (typeof native.launchWithKey === "function") native.launchWithKey(uid, issuedKey);
+    else native.launch(uid);
   } catch (e) {
     toast(LANG === "ru" ? "Не удалось проверить подписку. Попробуй обновить приложение." : "Couldn't verify the subscription. Refresh the app and try again.");
     button.disabled = false;
@@ -1384,8 +1386,10 @@ async function prodSheet(p) {
 
 function adminAct(act, id) {
   if (act === "deliver") {
-    openSheet(t("s_deliver_t", id), [{ k: "text", label: t("s_deliver_l"), type: "textarea", rows: 5 }],
-      v => api(`/admin/order/${id}/deliver`, "POST", { text: v.text }).then(() => { toast(t("t_delivered")); renderAdmin(); }), t("a_deliver"));
+    confirmDlg("Подтвердить оплату и выдать уникальный ключ FluxMod на срок оплаченного тарифа?", async () => {
+      try { await api(`/admin/order/${id}/deliver`, "POST", { generateMenuKey: true }); toast("Ключ выдан"); renderAdmin(); }
+      catch (e) { toast(e.message || "Не удалось выдать ключ"); }
+    });
   } else if (act === "reject") {
     confirmDlg(t("c_reject", id), async () => {
       try { await api(`/admin/order/${id}/reject`, "POST", {}); toast(t("t_rejected")); renderAdmin(); } catch (e) { toast(e.message); }
@@ -1551,8 +1555,26 @@ async function fbApi(path, method, body) {
     if (k === "order") {
       const id = +seg[2], o = await db.get("shop/orders/" + id);
       if (!o) throw new Error("Order not found");
-      if (seg[3] === "deliver") await db.update("shop/orders/" + id, { status: "done", delivery: body.text || "" });
-      else if (seg[3] === "reject") await db.update("shop/orders/" + id, { status: "rejected" });
+      if (seg[3] === "deliver") {
+        if (o.status === "done") throw new Error("Заказ уже выдан");
+        if (body.generateMenuKey) {
+          const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+          let key = "";
+          for (let attempt = 0; attempt < 12; attempt++) {
+            const bytes = new Uint8Array(5); crypto.getRandomValues(bytes);
+            key = "FLUX-KEY-" + Array.from(bytes, b => alphabet[b % alphabet.length]).join("");
+            if (!(await db.get("keys/" + key))) break;
+            key = "";
+          }
+          if (!key) throw new Error("Не удалось создать уникальный ключ. Повтори попытку.");
+          const days = Math.max(1, Math.min(3650, Number(o.days) || 30));
+          const expiresAt = Date.now() + days * 86400000;
+          await db.set("keys/" + key, { uid: String(o.user_id), status: "active", expiresAt, hwid: "", createdAt: Date.now(), orderId: id });
+          await db.update("shop/orders/" + id, { status: "done", delivery: key, menu_key: key, key_expires_at: expiresAt });
+        } else {
+          await db.update("shop/orders/" + id, { status: "done", delivery: body.text || "" });
+        }
+      } else if (seg[3] === "reject") await db.update("shop/orders/" + id, { status: "rejected" });
       return done({ ok: true });
     }
   }
