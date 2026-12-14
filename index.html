@@ -511,6 +511,7 @@
             <div class="n" id="userName"></div>
             <div class="u" id="userHandle"></div>
             <div class="u" id="userId"></div>
+            <button class="btn sm outline" id="nickBtn" type="button" style="margin-top:10px" data-au="nick_btn"></button>
           </div>
         </div>
       </div>
@@ -701,7 +702,8 @@ try {
     },
     login: (email, password) => signInWithEmailAndPassword(auth, email, password),
     logout: () => signOut(auth),
-    reset: email => sendPasswordResetEmail(auth, email)
+    reset: email => sendPasswordResetEmail(auth, email),
+    setName: name => auth.currentUser ? updateProfile(auth.currentUser, { displayName: name }) : Promise.reject({ code: "nosvc" })
   };
   // ── база магазина (Realtime Database): shop/cats, shop/prods, shop/orders, shop/receipts, shop/seq, shop/ts
   FB.db = {
@@ -733,7 +735,7 @@ const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 let tgUser = null; // заполняется после входа по e-mail
 
-const ADMIN_EMAILS = ["REPLACE_ME@example.com"]; // e-mail администратора (в нижнем регистре)
+const ADMIN_EMAILS = ["pokupkacom84@gmail.com"]; // администраторы по e-mail (в нижнем регистре)
 const PAY = { card: "5599002133562019", gram: "UQBVnTgy5FoMY05c64GV0DHQ2HW2aCtrjBRxws8FwMLXTqoA" };
 const isAdmin = () => !!(S.me?.is_admin || (tgUser?.email && ADMIN_EMAILS.includes(tgUser.email.toLowerCase())));
 
@@ -2170,7 +2172,7 @@ const AUTH_I18N = {
     auth_err_exists: "Аккаунт с этим e-mail уже есть. Войдите.", auth_err_net: "Нет соединения. Проверь интернет.",
     auth_err_many: "Слишком много попыток. Подожди немного.", auth_err_nosvc: "Сервис временно недоступен.",
     auth_err_default: "Не удалось выполнить действие. Попробуй ещё раз.", logout: "Выйти из аккаунта",
-    auth_logout_done: "Вы вышли из аккаунта." },
+    auth_logout_done: "Вы вышли из аккаунта.", nick_btn: "Изменить никнейм", nick_title: "Никнейм", nick_label: "Никнейм (2–24 символа)", nick_bad: "Никнейм должен быть от 2 до 24 символов.", nick_saved: "Никнейм сохранён." },
   en: { auth_title: "Flux", auth_sub: "Sign in or create an account with your e-mail", auth_tab_login: "Sign in", auth_tab_reg: "Register",
     auth_name_ph: "Name", auth_email_ph: "E-mail", auth_pass_ph: "Password (at least 6 characters)",
     auth_submit_login: "Sign in", auth_submit_reg: "Create account", auth_forgot: "Forgot password?",
@@ -2179,7 +2181,7 @@ const AUTH_I18N = {
     auth_err_exists: "An account with this e-mail already exists. Please sign in.", auth_err_net: "No connection. Check your internet.",
     auth_err_many: "Too many attempts. Please wait a bit.", auth_err_nosvc: "Service is temporarily unavailable.",
     auth_err_default: "Something went wrong. Please try again.", logout: "Sign out",
-    auth_logout_done: "You have signed out." }
+    auth_logout_done: "You have signed out.", nick_btn: "Change nickname", nick_title: "Nickname", nick_label: "Nickname (2–24 characters)", nick_bad: "The nickname must be 2 to 24 characters.", nick_saved: "Nickname saved." }
 };
 const AUTH_T = k => (AUTH_I18N[LANG] || AUTH_I18N.ru)[k] || AUTH_I18N.ru[k] || k;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -2238,6 +2240,17 @@ $("#authSubmit").onclick = authSubmit;
 $("#authForgot").onclick = authForgot;
 $("#authPass").addEventListener("keydown", e => { if (e.key === "Enter") authSubmit(); });
 $("#logoutBtn").onclick = authLogout;
+async function nickSave(name) {
+  name = String(name || "").trim();
+  if (name.length < 2 || name.length > 24) throw new Error(AUTH_T("nick_bad"));
+  await window.FB.auth.setName(name);
+  if (tgUser) tgUser.first_name = name;
+  renderAll();
+  toast(AUTH_T("nick_saved"));
+}
+$("#nickBtn").onclick = () => openSheet(AUTH_T("nick_title"),
+  [{ k: "nick", label: AUTH_T("nick_label"), value: tgUser?.first_name || "", ph: AUTH_T("nick_label") }],
+  v => nickSave(v.nick));
 
 /* ───────── старт ───────── */
 $("#heroLogo").src = $("#logoImg").src;
