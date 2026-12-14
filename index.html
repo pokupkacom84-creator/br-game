@@ -47,6 +47,18 @@
   @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  [hidden] { display: none !important; }
+  .authgate { position: fixed; inset: 0; z-index: 300; background: var(--bg); display: flex; align-items: center; justify-content: center;
+    padding: calc(env(safe-area-inset-top, 0px) + 24px) 20px calc(env(safe-area-inset-bottom, 0px) + 24px); overflow-y: auto; }
+  .auth-card { width: 100%; max-width: 380px; }
+  .auth-logo { width: 64px; height: 64px; border-radius: 18px; background: #17141C; overflow: hidden; display: grid; place-items: center;
+    margin-bottom: 16px; box-shadow: 0 2px 10px rgba(103, 80, 164, .35); }
+  .auth-logo img { width: 100%; height: 100%; object-fit: contain; }
+  .auth-card h1 { margin: 0 0 6px; }
+  .auth-card .segment { margin: 18px 0 14px; }
+  .auth-err { min-height: 20px; margin: 10px 0 4px; font-size: 14px; color: var(--danger); }
+  .auth-err.ok { color: var(--muted); }
+  .link-btn { display: block; width: 100%; margin-top: 12px; padding: 10px 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
   .screen { display: none; }
   .screen.active { display: block; }
   body.enter .screen.active > * { animation: rise .6s var(--ease-dec) both; }
@@ -414,12 +426,6 @@
           </div>
           <svg width="22" height="22" style="color:var(--muted)"><use href="#i-chevron-r"/></svg>
         </div>
-        <div id="menuTelegramFallback" hidden style="margin-top:14px">
-          <div style="font-size:15px;font-weight:500;margin-bottom:5px" data-i18n="menu_link_title"></div>
-          <p class="hint" data-i18n="menu_link_desc"></p>
-          <div class="field" style="margin-top:10px"><input id="menuTelegramId" type="text" inputmode="numeric" maxlength="24" autocomplete="off" data-i18n-ph="menu_id_ph"></div>
-          <a href="https://t.me/userinfobot" target="_blank" rel="noopener" style="display:inline-block;color:var(--accent);font-size:13px;margin:2px 4px 10px" data-i18n="menu_id_help"></a>
-        </div>
         <button class="btn block" id="menuLaunchBtn" type="button" style="margin-top:14px">
           <svg width="19" height="19"><use href="#i-game"/></svg><span data-i18n="menu_launch"></span>
         </button>
@@ -509,6 +515,7 @@
         </div>
       </div>
 
+      <button class="btn block outline" id="logoutBtn" type="button" style="margin-bottom:6px" data-au="logout"></button>
       <div class="section-title" data-i18n="orders"></div>
       <div class="card empty" id="subsEmpty">
         <div class="big"><svg width="52" height="52"><use href="#i-key"/></svg></div>
@@ -635,6 +642,25 @@
   </div>
   <div class="mlight" id="mLight" hidden><img id="mLightImg" alt=""></div>
 
+  <!-- ВХОД / РЕГИСТРАЦИЯ ПО E-MAIL -->
+  <div class="authgate" id="authGate">
+    <div class="auth-card">
+      <div class="auth-logo"><img id="authLogo" alt="Flux"></div>
+      <h1 data-au="auth_title"></h1>
+      <div class="sub" data-au="auth_sub"></div>
+      <div class="segment">
+        <button type="button" data-mode="login" data-au="auth_tab_login"></button>
+        <button type="button" data-mode="reg" data-au="auth_tab_reg"></button>
+      </div>
+      <div class="field" hidden><input id="authName" type="text" autocomplete="name" data-ap="auth_name_ph"></div>
+      <div class="field"><input id="authEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" data-ap="auth_email_ph"></div>
+      <div class="field"><input id="authPass" type="password" autocomplete="current-password" data-ap="auth_pass_ph"></div>
+      <div class="auth-err" id="authErr"></div>
+      <button class="btn block" id="authSubmit" type="button"></button>
+      <button class="link-btn" id="authForgot" type="button" data-au="auth_forgot"></button>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 </div>
 
@@ -651,19 +677,32 @@ const firebaseConfig = {
   measurementId: "G-CS7N0FRWP5"
 };
 const V = "10.12.2", G = `https://www.gstatic.com/firebasejs/${V}/`;
-const uid = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
 const FB = {};
 try {
-  const [{ initializeApp }, { getAnalytics, isSupported, logEvent }, { getDatabase, ref, set, get, onValue, update, remove, runTransaction, push, query, limitToLast }] =
-    await Promise.all([import(G + "firebase-app.js"), import(G + "firebase-analytics.js"), import(G + "firebase-database.js")]);
+  const [{ initializeApp }, { getAnalytics, isSupported, logEvent, setUserId }, { getDatabase, ref, set, get, onValue, update, remove, runTransaction, push, query, limitToLast }, { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updateProfile }] =
+    await Promise.all([import(G + "firebase-app.js"), import(G + "firebase-analytics.js"), import(G + "firebase-database.js"), import(G + "firebase-auth.js")]);
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
+  const auth = getAuth(app);
   let an = null;
   try { if (await isSupported()) an = getAnalytics(app); } catch {}
-  if (uid && an) { try { (await import(G + "firebase-analytics.js")).setUserId(an, String(uid)); } catch {} }
+  const curUid = () => auth.currentUser?.uid || null;
   FB.event = (name, params) => { try { an && logEvent(an, name, params || {}); } catch {} };
-  FB.savePrefs = p => { if (uid) set(ref(db, "prefs/" + uid), p).catch(() => {}); };
-  FB.getPrefs = async () => { if (!uid) return null; try { return (await get(ref(db, "prefs/" + uid))).val(); } catch { return null; } };
+  FB.savePrefs = p => { const u = curUid(); if (u) set(ref(db, "prefs/" + u), p).catch(() => {}); };
+  FB.getPrefs = async () => { const u = curUid(); if (!u) return null; try { return (await get(ref(db, "prefs/" + u))).val(); } catch { return null; } };
+  // ── вход и регистрация по e-mail (Firebase Authentication) ──
+  FB.auth = {
+    onUser: cb => onAuthStateChanged(auth, u => { if (u && an) { try { setUserId(an, u.uid); } catch {} } cb(u); }),
+    register: async (email, password, name) => {
+      FB.pendingName = name || "";
+      const { user } = await createUserWithEmailAndPassword(auth, email, password);
+      if (name) await updateProfile(user, { displayName: name });
+      return user;
+    },
+    login: (email, password) => signInWithEmailAndPassword(auth, email, password),
+    logout: () => signOut(auth),
+    reset: email => sendPasswordResetEmail(auth, email)
+  };
   // ── база магазина (Realtime Database): shop/cats, shop/prods, shop/orders, shop/receipts, shop/seq, shop/ts
   FB.db = {
     get: async p => (await get(ref(db, p))).val(),
@@ -692,11 +731,11 @@ window.dispatchEvent(new Event("fb-ready"));
 <script>
 const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
-const tgUser = tg?.initDataUnsafe?.user || null;
+let tgUser = null; // заполняется после входа по e-mail
 
-const ADMIN_ID = 8679381428;
+const ADMIN_EMAILS = ["REPLACE_ME@example.com"]; // e-mail администратора (в нижнем регистре)
 const PAY = { card: "5599002133562019", gram: "UQBVnTgy5FoMY05c64GV0DHQ2HW2aCtrjBRxws8FwMLXTqoA" };
-const isAdmin = () => !!(S.me?.is_admin || (tgUser && tgUser.id === ADMIN_ID));
+const isAdmin = () => !!(S.me?.is_admin || (tgUser?.email && ADMIN_EMAILS.includes(tgUser.email.toLowerCase())));
 
 const S = { me: null, cats: [], prods: [], orders: [], friends: [], links: {}, cat: null, prod: null, days: 7,
             tab: "home", adminTab: "orders", theme: "auto", loaded: false };
@@ -821,6 +860,7 @@ function applyStatic() {
   $$("#themeSeg button").forEach(b => b.classList.toggle("on", b.dataset.theme === S.theme));
   $("#daysUnit").textContent = t("days_unit");
   if (!$("#sheet").classList.contains("open")) $("#shSave").textContent = t("save");
+  applyAuthTexts();
 }
 function setLang(l, persist = true, animate = true) {
   if (!I18N[l]) return;
@@ -1050,8 +1090,8 @@ $("#buyBtn").onclick = async () => {
 /* ───────── профиль ───────── */
 function renderUser() {
   $("#userName").textContent = tgUser ? ([tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || t("user_default")) : t("guest");
-  $("#userHandle").textContent = tgUser ? (tgUser.username ? "@" + tgUser.username : "") : t("open_tg");
-  $("#userId").textContent = tgUser ? "ID " + tgUser.id : "";
+  $("#userHandle").textContent = tgUser ? (tgUser.email || "") : "";
+  $("#userId").textContent = "";
   if (!tgUser) return;
   const letter = Array.from(tgUser.first_name || "?")[0].toUpperCase();
   [$("#avatar"), $("#miniAvatar")].forEach(av => {
@@ -1092,16 +1132,14 @@ async function menuOrderFor(uid) {
   return rows.find(o => !!menuKeyFromOrder(o)) || null;
 }
 function renderMenuLauncher() {
-  const fallback = $("#menuTelegramFallback");
   const hint = $("#menuAccessHint");
   const button = $("#menuLaunchBtn");
-  if (!fallback || !hint || !button) return;
-  fallback.hidden = !!tgUser;
+  if (!hint || !button) return;
   if (tgUser) {
     const order = S.orders.find(o => !!menuKeyFromOrder(o));
     button.disabled = S.loaded && !order;
     hint.textContent = !S.loaded ? (LANG === "ru" ? "Проверяем подписку…" : "Checking subscription…") :
-      order ? ((tgUser.first_name || "Telegram") + " · ID " + tgUser.id + " · " + (LANG === "ru" ? "подписка активирована" : "subscription active")) :
+      order ? ((tgUser.first_name || tgUser.email) + " · " + tgUser.email + " · " + (LANG === "ru" ? "подписка активирована" : "subscription active")) :
       (LANG === "ru" ? "Для запуска нужна оплаченная подписка с выданным ключом FluxMod." : "A paid subscription with an issued FluxMod key is required.");
   } else {
     button.disabled = false;
@@ -1110,7 +1148,7 @@ function renderMenuLauncher() {
   }
 }
 $("#menuLaunchBtn").onclick = async () => {
-  const uid = tgUser?.id ? String(tgUser.id) : String($("#menuTelegramId")?.value || "").trim();
+  const uid = tgUser?.id ? String(tgUser.id) : "";
   if (!uid) return toast(t("menu_need_id"));
   const button = $("#menuLaunchBtn");
   button.disabled = true;
@@ -2122,29 +2160,127 @@ async function mediaUnban(id) {
   } catch (e) { toast(e.message || t("err")); }
 }
 
+/* ───────── вход и регистрация по e-mail ───────── */
+const AUTH_I18N = {
+  ru: { auth_title: "Flux", auth_sub: "Войдите или создайте аккаунт по e-mail", auth_tab_login: "Вход", auth_tab_reg: "Регистрация",
+    auth_name_ph: "Имя", auth_email_ph: "E-mail", auth_pass_ph: "Пароль (не менее 6 символов)",
+    auth_submit_login: "Войти", auth_submit_reg: "Создать аккаунт", auth_forgot: "Забыли пароль?",
+    auth_reset_sent: "Ссылка для сброса пароля отправлена на почту.", auth_need_email: "Введи корректный e-mail.",
+    auth_need_pass: "Пароль должен быть не короче 6 символов.", auth_err_wrong: "Неверный e-mail или пароль.",
+    auth_err_exists: "Аккаунт с этим e-mail уже есть. Войдите.", auth_err_net: "Нет соединения. Проверь интернет.",
+    auth_err_many: "Слишком много попыток. Подожди немного.", auth_err_nosvc: "Сервис временно недоступен.",
+    auth_err_default: "Не удалось выполнить действие. Попробуй ещё раз.", logout: "Выйти из аккаунта",
+    auth_logout_done: "Вы вышли из аккаунта." },
+  en: { auth_title: "Flux", auth_sub: "Sign in or create an account with your e-mail", auth_tab_login: "Sign in", auth_tab_reg: "Register",
+    auth_name_ph: "Name", auth_email_ph: "E-mail", auth_pass_ph: "Password (at least 6 characters)",
+    auth_submit_login: "Sign in", auth_submit_reg: "Create account", auth_forgot: "Forgot password?",
+    auth_reset_sent: "A password reset link has been sent to your e-mail.", auth_need_email: "Enter a valid e-mail.",
+    auth_need_pass: "The password must be at least 6 characters.", auth_err_wrong: "Wrong e-mail or password.",
+    auth_err_exists: "An account with this e-mail already exists. Please sign in.", auth_err_net: "No connection. Check your internet.",
+    auth_err_many: "Too many attempts. Please wait a bit.", auth_err_nosvc: "Service is temporarily unavailable.",
+    auth_err_default: "Something went wrong. Please try again.", logout: "Sign out",
+    auth_logout_done: "You have signed out." }
+};
+const AUTH_T = k => (AUTH_I18N[LANG] || AUTH_I18N.ru)[k] || AUTH_I18N.ru[k] || k;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let authMode = "login";
+function applyAuthTexts() {
+  $$("[data-au]").forEach(el => el.textContent = AUTH_T(el.dataset.au));
+  $$("[data-ap]").forEach(el => el.placeholder = AUTH_T(el.dataset.ap));
+  const reg = authMode === "reg";
+  $("#authSubmit").textContent = AUTH_T(reg ? "auth_submit_reg" : "auth_submit_login");
+  $("#authForgot").hidden = reg;
+}
+function showAuthErr(msg, ok = false) { const el = $("#authErr"); el.textContent = msg; el.classList.toggle("ok", !!ok); }
+function setAuthMode(m) {
+  authMode = m;
+  $$("#authGate [data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  $("#authName").parentElement.hidden = m !== "reg";
+  showAuthErr("");
+  applyAuthTexts();
+}
+function authErrText(e) {
+  const c = String(e?.code || "");
+  const k = /invalid-credential|wrong-password|user-not-found|invalid-login/.test(c) ? "auth_err_wrong"
+    : /email-already-in-use/.test(c) ? "auth_err_exists"
+    : /invalid-email/.test(c) ? "auth_need_email"
+    : /weak-password/.test(c) ? "auth_need_pass"
+    : /network/.test(c) ? "auth_err_net"
+    : /too-many/.test(c) ? "auth_err_many"
+    : /nosvc/.test(c) ? "auth_err_nosvc" : "auth_err_default";
+  return AUTH_T(k);
+}
+async function authSubmit() {
+  const email = $("#authEmail").value.trim(), pass = $("#authPass").value, name = $("#authName").value.trim();
+  if (!EMAIL_RE.test(email)) return showAuthErr(AUTH_T("auth_need_email"));
+  if (authMode === "reg" && pass.length < 6) return showAuthErr(AUTH_T("auth_need_pass"));
+  const btn = $("#authSubmit"); btn.disabled = true; showAuthErr("");
+  try {
+    if (!window.FB?.ready) throw { code: "nosvc" };
+    if (authMode === "reg") await window.FB.auth.register(email, pass, name);
+    else await window.FB.auth.login(email, pass);
+    $("#authPass").value = "";
+  } catch (e) { showAuthErr(authErrText(e)); }
+  finally { btn.disabled = false; }
+}
+async function authForgot() {
+  const email = $("#authEmail").value.trim();
+  if (!EMAIL_RE.test(email)) return showAuthErr(AUTH_T("auth_need_email"));
+  try { await window.FB.auth.reset(email); showAuthErr(AUTH_T("auth_reset_sent"), true); }
+  catch (e) { showAuthErr(authErrText(e)); }
+}
+async function authLogout() {
+  try { await window.FB.auth.logout(); toast(AUTH_T("auth_logout_done")); }
+  catch (e) { toast(AUTH_T("auth_err_default")); }
+}
+$$("#authGate [data-mode]").forEach(b => b.onclick = () => setAuthMode(b.dataset.mode));
+$("#authSubmit").onclick = authSubmit;
+$("#authForgot").onclick = authForgot;
+$("#authPass").addEventListener("keydown", e => { if (e.key === "Enter") authSubmit(); });
+$("#logoutBtn").onclick = authLogout;
+
 /* ───────── старт ───────── */
 $("#heroLogo").src = $("#logoImg").src;
+$("#authLogo").src = $("#logoImg").src;
 $("#fav").href = "data:image/png;base64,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";
 applyTheme();
 applyStatic();
 showTab("home");
 renderAll();
-load().catch(e => toast(e.message));
-fb("event", "app_open", { lang: LANG });
+setAuthMode("login");
 
-// Firebase подключается асинхронно: когда готов — подтягиваем настройки с другого устройства и включаем live-обновления
+// приложение открывается только после входа: onUser срабатывает при входе и при выходе
+let booted = false, watching = false;
 function onFbReady() {
-  if (!window.FB?.ready) return;
+  if (!window.FB?.ready) return showAuthErr(AUTH_T("auth_err_nosvc"));
+  window.FB.auth.onUser(onUser);
+}
+async function onUser(user) {
+  if (!user) {
+    tgUser = null; S.me = null; S.orders = []; S.loaded = false;
+    renderAll();
+    $("#authGate").hidden = false;
+    return;
+  }
+  tgUser = {
+    id: user.uid, first_name: user.displayName || window.FB.pendingName || user.email.split("@")[0],
+    last_name: "", username: null, email: user.email, photo_url: null
+  };
+  $("#authGate").hidden = true;
+  renderAll();
+  if (booted) return void load().catch(() => {});
+  booted = true;
   fb("event", "app_open", { lang: LANG });
   mediaStart();
-  if (!PREFS.lang) fb("getPrefs")?.then(p => { // первый запуск на этом устройстве — берём язык/тему из облака
+  if (!PREFS.lang) fb("getPrefs")?.then(p => { // первый вход на этом устройстве — берём язык/тему из облака
     if (!p) return;
     if (["auto", "light", "dark"].includes(p.theme)) { S.theme = p.theme; applyTheme(); }
     if (I18N[p.lang] && p.lang !== LANG) setLang(p.lang, false, false); else applyStatic();
     savePrefs();
   });
   let timer;
-  fb("watch", () => { clearTimeout(timer); timer = setTimeout(() => load().catch(() => {}), 400); });
+  if (!watching) { watching = true; fb("watch", () => { clearTimeout(timer); timer = setTimeout(() => load().catch(() => {}), 400); }); }
+  load().catch(e => toast(e.message));
 }
 if (window.FB) onFbReady(); else window.addEventListener("fb-ready", onFbReady, { once: true });
 </script>
