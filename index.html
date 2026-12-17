@@ -1193,6 +1193,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { 
 
 /* ───────── ссылки ───────── */
 // внешние ссылки (канал и поддержка) открываются в браузере; вход и приложение от них не зависят
+const REVIEWS = "https://t.me/fluxReviwes";
 const CHANNEL = "https://t.me/FluxzMod";
 const SUPPORT = "https://t.me/FluxzFeedback_bot";
 const openExt = url => window.open(url, "_blank", "noopener");
@@ -1241,15 +1242,9 @@ async function reviewsAdmin(body) {
     } catch (err) { toast(err.message); }
   };
 }
-function goReviews() {
-  const box = $("#reviews"); if (!box) return;
-  const screen = box.closest(".screen");
-  if (screen) showTab(screen.id.replace("screen-", ""));
-  setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
-}
 loadReviews();
 $("#channelBtn").onclick = $("#channelBtn2").onclick = () => openExt(CHANNEL);
-$("#reviewsBtn").onclick = $("#reviewsBtn2").onclick = goReviews;
+$("#reviewsBtn").onclick = $("#reviewsBtn2").onclick = () => openExt(REVIEWS);
 $("#supportBtn").onclick = () => openExt(SUPPORT);
 
 function openSheet(title, fields, onSave, saveText = t("save")) {
@@ -1885,6 +1880,7 @@ function mediaRender() {
     const body = st === "paid" ? t("m_st_paid_p", rub(L.amount)) : t("m_st_" + st + "_p");
     html += `<div class="mstat ${cls}"><div class="mt">${t("m_st_" + st + "_t")}</div><div class="hint">${esc(body)}</div>` +
       (L.reason ? `<div class="hint" style="margin-top:6px">${esc(t("m_reason", L.reason))}</div>` : "") +
+      (st === "paid" ? `<button class="btn sm" data-mm="review">${ico("star", 18)}${t("m_review")}</button>` : "") +
       `</div>`;
     html += `<div class="card promo" data-mm="chat"><div class="chip a ${MEDIA.meta.userUnread ? "hasdot" : ""}">${ico("chat", 24)}</div>
       <div style="flex:1"><div class="t">${t("m_chat_admin")}</div><div class="s">${MEDIA.meta.userUnread ? t("m_chat_new") : t("m_chat_sub2")}</div></div>${ico("chevron-r", 22)}</div>`;
@@ -1911,6 +1907,7 @@ $("#mViews").addEventListener("input", mediaRewardPreview);
 $("#screen-media").addEventListener("click", e => {
   const b = e.target.closest("[data-mm]"); if (!b) return;
   if (b.dataset.mm === "chat") mediaChatOpen(mUid(), false);
+  else if (b.dataset.mm === "review") openExt(REVIEWS);
 });
 $("#mediaPromo").onclick = () => showTab("media");
 $("#mediaItem").onclick = () => showTab("media");
