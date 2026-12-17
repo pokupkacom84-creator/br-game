@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Flux</title>
 <link rel="icon" id="fav" href="data:,">
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   /* ───── Material You (M3) токены: тёмная схема по умолчанию ───── */
   :root {
@@ -681,7 +680,7 @@ const V = "10.12.2", G = `https://www.gstatic.com/firebasejs/${V}/`;
 const FB = {};
 try {
   const [{ initializeApp }, { getAnalytics, isSupported, logEvent, setUserId }, { getDatabase, ref, set, get, onValue, update, remove, runTransaction, push, query, limitToLast }, { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updateProfile }] =
-    await Promise.all([import(G + "firebase-app.js"), import(G + "firebase-analytics.js"), import(G + "firebase-database.js"), import(G + "firebase-auth.js")]);
+    await Promise.all([import(G + "firebase-app.js"), import(G + "firebase-analytics.js").catch(() => ({ getAnalytics: null, isSupported: async () => false, logEvent: null, setUserId: null })), import(G + "firebase-database.js"), import(G + "firebase-auth.js")]);
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
   const auth = getAuth(app);
@@ -731,13 +730,11 @@ window.dispatchEvent(new Event("fb-ready"));
 </script>
 
 <script>
-const tg = window.Telegram?.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
-let tgUser = null; // заполняется после входа по e-mail
+let curUser = null; // пользователь Firebase Auth (вход по e-mail, без Telegram)
 
 const ADMIN_EMAILS = ["pokupkacom84@gmail.com"]; // администраторы по e-mail (в нижнем регистре)
 const PAY = { card: "5599002133562019", gram: "UQBVnTgy5FoMY05c64GV0DHQ2HW2aCtrjBRxws8FwMLXTqoA" };
-const isAdmin = () => !!(S.me?.is_admin || (tgUser?.email && ADMIN_EMAILS.includes(tgUser.email.toLowerCase())));
+const isAdmin = () => !!(S.me?.is_admin || (curUser?.email && ADMIN_EMAILS.includes(curUser.email.toLowerCase())));
 
 const S = { me: null, cats: [], prods: [], orders: [], friends: [], links: {}, cat: null, prod: null, days: 7,
             tab: "home", adminTab: "orders", theme: "auto", loaded: false };
@@ -832,7 +829,7 @@ en: {
 
 let PREFS = {};
 try { PREFS = JSON.parse(localStorage.getItem("flux_prefs") || "{}") || {}; } catch {}
-const guessLang = () => /^(ru|uk|be|kk)/i.test(tgUser?.language_code || navigator.language || "") ? "ru" : "en";
+const guessLang = () => /^(ru|uk|be|kk)/i.test(navigator.language || "") ? "ru" : "en";
 let LANG = I18N[PREFS.lang] ? PREFS.lang : guessLang();
 if (["auto", "light", "dark"].includes(PREFS.theme)) S.theme = PREFS.theme;
 
@@ -845,7 +842,7 @@ function daysWord(n) {
 const dd = n => `${n} ${daysWord(n)}`;
 const locale = () => LANG === "ru" ? "ru-RU" : "en-US";
 const STATUS = () => ({ pending: t("st_pending"), done: t("st_done"), rejected: t("st_rejected") });
-const PAY_LBL = () => ({ card: t("pay_card"), gram: "Gram", stars: t("pay_stars") });
+const PAY_LBL = () => ({ card: t("pay_card"), gram: "Gram" });
 
 function savePrefs() {
   PREFS = { lang: LANG, theme: S.theme };
@@ -871,7 +868,6 @@ function setLang(l, persist = true, animate = true) {
   if (animate) { const c = $(".content"); c.classList.remove("swap"); void c.offsetWidth; c.classList.add("swap"); }
   if (persist) {
     savePrefs(); fb("event", "lang_change", { lang: l });
-    api("/lang", "POST", { lang: l }).catch(() => {}); // бот пишет пользователю на выбранном языке
   }
 }
 
@@ -880,7 +876,7 @@ function toast(msg) {
   const el = $("#toast"); el.textContent = msg; el.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 2200);
 }
-const alertMsg = m => tg?.showAlert ? tg.showAlert(m) : alert(m);
+const alertMsg = m => alert(m);
 function bumpEl(el) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
 function countTo(el, to, fmt = v => v) {
   const from = +el.dataset.v || 0; el.dataset.v = to;
@@ -920,14 +916,12 @@ function showTab(tab) {
   $$(".screen").forEach(s => s.classList.toggle("active", s.id === "screen-" + tab));
   $$(".nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   $(".content").scrollTop = 0;
-  if (tg) tg.BackButton[tab === "home" ? "hide" : "show"]();
   if (tab === "admin") renderAdmin();
   if (tab === "media") mediaRender();
   fb("event", "screen_view", { screen_name: tab });
 }
 $$(".nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $$("[data-go]").forEach(el => el.onclick = () => showTab(el.dataset.go));
-if (tg) tg.BackButton.onClick(() => (window.mediaChatIsOpen?.() ? mediaChatClose() : !$("#nPanel").hidden ? notifClose() : showTab("home")));
 $("#refreshBtn").onclick = async () => {
   const b = $("#refreshBtn"); b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin");
   try { await load(); toast(t("refreshed")); } catch (e) { toast(e.message); }
@@ -943,6 +937,7 @@ async function load() {
   if (!PREFS.lang && S.me?.lang && I18N[S.me.lang] && S.me.lang !== LANG) { LANG = S.me.lang; applyStatic(); }
   renderAll();
   notifRefresh();
+  loadReviews();
 }
 function renderAll() {
   $("#navAdmin").style.display = isAdmin() ? "flex" : "none";
@@ -972,7 +967,7 @@ function getSel() {
 
 /* ───────── главная ───────── */
 function renderHome() {
-  const g = tgUser?.first_name;
+  const g = curUser?.first_name;
   $("#greeting").textContent = g ? t("hello", g) : t("hello0");
   if (!S.loaded) return;
   const all = S.prods.filter(p => p.active && p.plans.length && shopCats().some(c => c.id === p.category_id));
@@ -998,7 +993,7 @@ function openProduct(id) {
 /* ───────── магазин ───────── */
 function selectProduct(id) {
   const p = S.prods.find(x => x.id === id);
-  S.prod = id; S.days = p.plans[0].days;
+  S.prod = id; S.days = Math.min(...p.plans.map(x => x.days));
   $("#customDays").value = "";
   renderStore();
 }
@@ -1011,7 +1006,7 @@ function renderStore() {
   if (!cats.length) return;
   if (!cats.some(c => c.id === S.cat)) S.cat = cats[0].id;
   const prods = shopProds(S.cat);
-  if (!prods.some(p => p.id === S.prod)) { S.prod = prods[0].id; S.days = prods[0].plans[0].days; $("#customDays").value = ""; }
+  if (!prods.some(p => p.id === S.prod)) { S.prod = prods[0].id; S.days = Math.min(...prods[0].plans.map(x => x.days)); $("#customDays").value = ""; }
 
   $("#catSeg").innerHTML = cats.map(c => `<button data-c="${c.id}" class="${c.id === S.cat ? "on" : ""}">${ico(prodIcon(c.emoji), 18)}${esc(c.name)}</button>`).join("");
   $$("#catSeg button").forEach(b => b.onclick = () => { S.cat = +b.dataset.c; S.prod = null; renderStore(); });
@@ -1091,13 +1086,13 @@ $("#buyBtn").onclick = async () => {
 
 /* ───────── профиль ───────── */
 function renderUser() {
-  $("#userName").textContent = tgUser ? ([tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || t("user_default")) : t("guest");
-  $("#userHandle").textContent = tgUser ? (tgUser.email || "") : "";
+  $("#userName").textContent = curUser ? ([curUser.first_name, curUser.last_name].filter(Boolean).join(" ") || t("user_default")) : t("guest");
+  $("#userHandle").textContent = curUser ? (curUser.email || "") : "";
   $("#userId").textContent = "";
-  if (!tgUser) return;
-  const letter = Array.from(tgUser.first_name || "?")[0].toUpperCase();
+  if (!curUser) return;
+  const letter = Array.from(curUser.first_name || "?")[0].toUpperCase();
   [$("#avatar"), $("#miniAvatar")].forEach(av => {
-    av.innerHTML = tgUser.photo_url ? `<img src="${esc(tgUser.photo_url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc(letter);
+    av.innerHTML = curUser.photo_url ? `<img src="${esc(curUser.photo_url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc(letter);
   });
 }
 function renderProfile() {
@@ -1126,7 +1121,7 @@ function menuKeyFromOrder(order) {
   return match ? match[0] : "";
 }
 async function menuOrderFor(uid) {
-  if (tgUser?.id && String(tgUser.id) === String(uid) && S.loaded) {
+  if (curUser?.id && String(curUser.id) === String(uid) && S.loaded) {
     return S.orders.find(o => !!menuKeyFromOrder(o)) || null;
   }
   const db = await getDb();
@@ -1137,28 +1132,27 @@ function renderMenuLauncher() {
   const hint = $("#menuAccessHint");
   const button = $("#menuLaunchBtn");
   if (!hint || !button) return;
-  if (tgUser) {
+  if (curUser) {
     const order = S.orders.find(o => !!menuKeyFromOrder(o));
     button.disabled = S.loaded && !order;
     hint.textContent = !S.loaded ? (LANG === "ru" ? "Проверяем подписку…" : "Checking subscription…") :
-      order ? ((tgUser.first_name || tgUser.email) + " · " + tgUser.email + " · " + (LANG === "ru" ? "подписка активирована" : "subscription active")) :
+      order ? ((curUser.first_name || curUser.email) + " · " + curUser.email + " · " + (LANG === "ru" ? "подписка активирована" : "subscription active")) :
       (LANG === "ru" ? "Для запуска нужна оплаченная подписка с выданным ключом FluxMod." : "A paid subscription with an issued FluxMod key is required.");
   } else {
     button.disabled = false;
-    hint.textContent = LANG === "ru" ? "Если аккаунт не определился, укажи Telegram ID. Подписка и ключ будут проверены перед запуском." :
-      "If your account wasn't detected, enter your Telegram ID. The subscription and key will be checked before launch.";
+    hint.textContent = LANG === "ru" ? "Войди в аккаунт, чтобы проверить подписку." : "Sign in to check your subscription.";
   }
 }
 $("#menuLaunchBtn").onclick = async () => {
-  const uid = tgUser?.id ? String(tgUser.id) : "";
-  if (!uid) return toast(t("menu_need_id"));
+  const uid = curUser?.id ? String(curUser.id) : "";
+  if (!uid) return toast(LANG === "ru" ? "Войди в аккаунт, чтобы запустить меню." : "Sign in to launch the menu.");
   const button = $("#menuLaunchBtn");
   button.disabled = true;
   try {
     const order = await menuOrderFor(uid);
     if (!order || !menuKeyFromOrder(order)) {
       toast(LANG === "ru" ? "Оплаченная подписка FluxMod или выданный ключ не найдены." : "No paid FluxMod subscription or issued key was found.");
-      button.disabled = !!tgUser;
+      button.disabled = false;
       return;
     }
     const native = window.FluxNative;
@@ -1191,66 +1185,73 @@ $$("#langSeg button").forEach(b => b.onclick = () => {
   setLang(b.dataset.lang); toast(t("lang_changed"));
 });
 function applyTheme() {
-  const sys = tg?.colorScheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   const dark = S.theme === "dark" || (S.theme === "auto" && sys !== "light");
   document.documentElement.classList.toggle("light", !dark);
-  try { tg?.setHeaderColor(dark ? "#141218" : "#FEF7FF"); tg?.setBackgroundColor(dark ? "#141218" : "#FEF7FF"); } catch {}
 }
-tg?.onEvent?.("themeChanged", applyTheme);
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (S.theme === "auto") applyTheme(); });
 
 /* ───────── ссылки ───────── */
-const REVIEWS = "https://t.me/fluxReviwes";
+// внешние ссылки (канал и поддержка) открываются в браузере; вход и приложение от них не зависят
 const CHANNEL = "https://t.me/FluxzMod";
 const SUPPORT = "https://t.me/FluxzFeedback_bot";
-const openTg = url => tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url, "_blank");
+const openExt = url => window.open(url, "_blank", "noopener");
 
-/* ───────── отзывы из канала ───────── */
-const REV = "fluxReviwes";
-const revIds = async () => Object.keys((await (await getDb()).get("shop/reviews")) || {}).map(Number).sort((a, b) => b - a);
+/* ───────── отзывы (Firebase: shop/reviews/{id} = {text, name, ts}) ───────── */
+const revList = async () => {
+  const all = (await (await getDb()).get("shop/reviews")) || {};
+  return Object.entries(all)
+    .filter(([, v]) => v && typeof v === "object" && v.text)
+    .map(([id, v]) => ({ id, ...v }))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+};
 async function loadReviews() {
   const box = $("#reviews"), ru = LANG === "ru";
-  let ids = [];
-  try { ids = await revIds(); } catch {}
-  box.innerHTML = `<div class="section-title">${ru ? "Отзывы" : "Reviews"}</div><div class="rv"></div>
-    <button class="btn outline" style="width:100%;margin-bottom:14px">${ru ? "Все отзывы в канале" : "All reviews in the channel"}</button>`;
-  $("button", box).onclick = () => openTg("https://t.me/" + REV);
-  ids.slice(0, 5).forEach(id => {
-    const w = document.createElement("script");
-    w.async = true; w.src = "https://telegram.org/js/telegram-widget.js?22";
-    w.dataset.telegramPost = REV + "/" + id; w.dataset.width = "100%";
-    if (!document.documentElement.classList.contains("light")) w.dataset.dark = "1";
-    const d = document.createElement("div"); d.style.marginBottom = "10px"; d.appendChild(w);
-    $(".rv", box).appendChild(d);
-  });
+  if (!box) return;
+  let list = [];
+  try { list = await revList(); } catch {}
+  box.innerHTML = `<div class="section-title">${ru ? "Отзывы" : "Reviews"}</div>` + (list.length
+    ? list.slice(0, 10).map(r => `<div class="card" style="margin-bottom:12px">
+        <div style="white-space:pre-wrap;line-height:1.45">${esc(r.text)}</div>
+        <div class="hint" style="margin-top:8px">${[esc(r.name || ""), r.ts ? new Date(r.ts).toLocaleDateString(locale()) : ""].filter(Boolean).join(" · ")}</div>
+      </div>`).join("")
+    : `<p class="sub">${ru ? "Отзывов пока нет." : "No reviews yet."}</p>`);
 }
 async function reviewsAdmin(body) {
   const el = document.createElement("div"); el.className = "card";
   body.appendChild(el);
-  const ids = await revIds();
-  el.innerHTML = `<b>Отзывы на главной (показываются 5 новых)</b>
-    <div class="field" style="margin-top:8px"><input placeholder="Ссылка на пост из канала"></div>
+  const list = await revList();
+  el.innerHTML = `<b>Отзывы на главной</b>
+    <div class="field" style="margin-top:8px"><textarea rows="3" maxlength="600" data-rtext placeholder="Текст отзыва"></textarea></div>
+    <div class="field" style="margin-top:8px"><input data-rname maxlength="40" placeholder="Имя (необязательно)"></div>
     <button class="btn sm" data-add>Добавить</button>
-    ${ids.map(i => `<div class="sub-item"><div style="flex:1">Пост #${i}</div><button class="btn sm outline" data-del="${i}">Удалить</button></div>`).join("")}`;
+    ${list.map(r => `<div class="sub-item"><div style="flex:1;min-width:0;white-space:pre-wrap">${esc(String(r.text).slice(0, 120))}</div><button class="btn sm outline" data-del="${esc(r.id)}">Удалить</button></div>`).join("")}`;
   el.onclick = async e => {
     const add = e.target.closest("[data-add]"), del = e.target.closest("[data-del]");
     if (!isAdmin() || (!add && !del)) return;
     try {
       const db = await getDb();
       if (add) {
-        const m = $("input", el).value.trim().match(/t\.me\/(?:s\/)?fluxReviwes\/(\d+)/i);
-        if (!m) return toast("Нужна ссылка вида t.me/fluxReviwes/5");
-        await db.set("shop/reviews/" + m[1], true);
+        const text = $("[data-rtext]", el).value.trim();
+        if (!text) return toast("Напиши текст отзыва");
+        const id = String(Date.now());
+        await db.set("shop/reviews/" + id, { text: text.slice(0, 600), name: $("[data-rname]", el).value.trim().slice(0, 40), ts: Date.now() });
       } else await db.remove("shop/reviews/" + del.dataset.del);
       renderAdmin(); loadReviews();
     } catch (err) { toast(err.message); }
   };
 }
+function goReviews() {
+  const box = $("#reviews"); if (!box) return;
+  const screen = box.closest(".screen");
+  if (screen) showTab(screen.id.replace("screen-", ""));
+  setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+}
 loadReviews();
-$("#channelBtn").onclick = $("#channelBtn2").onclick = () => openTg(CHANNEL);
-$("#reviewsBtn").onclick = $("#reviewsBtn2").onclick = () => openTg(REVIEWS);
-$("#supportBtn").onclick = () => openTg(SUPPORT);
+$("#channelBtn").onclick = $("#channelBtn2").onclick = () => openExt(CHANNEL);
+$("#reviewsBtn").onclick = $("#reviewsBtn2").onclick = goReviews;
+$("#supportBtn").onclick = () => openExt(SUPPORT);
 
-/* ───────── bottom sheet ───────── */
 function openSheet(title, fields, onSave, saveText = t("save")) {
   const el = $("#sheet");
   $(".sh-title", el).textContent = title;
@@ -1312,7 +1313,7 @@ function photoPicker(f) {
 /* ───────── админка ───────── */
 const plansToText = pl => [...pl].sort((a, b) => a.days - b.days).map(p => `${p.days}=${p.price}`).join("\n");
 function textToPlans(s) { return [...s.matchAll(/(\d+)\s*[=:\-\s]\s*(\d+)/g)].map(m => ({ days: +m[1], price: +m[2] })); }
-const confirmDlg = (msg, cb) => tg?.showConfirm ? tg.showConfirm(msg, ok => ok && cb()) : (confirm(msg) && cb());
+const confirmDlg = (msg, cb) => { if (confirm(msg)) cb(); };
 async function mut(fn) { await fn(); await load(); }
 
 $$("#adminSeg button").forEach(b => b.onclick = () => { S.adminTab = b.dataset.a; renderAdmin(); });
@@ -1481,11 +1482,6 @@ function openPay(r, due) {
     <p class="hint" style="margin:6px 0 0">${t("pay_due", due)}</p>
     ${row(t("pay_card"), PAY.card.replace(/(\d{4})(?=\d)/g, "$1 "), PAY.card)}
     ${row(t("pay_gram"), PAY.gram, PAY.gram)}
-    <div class="paybox">
-      <div class="hint">${t("stars_t")}</div>
-      <div style="margin-top:4px">${t("stars_p")}</div>
-      <div class="acts" style="margin-top:10px"><button class="btn sm outline" id="payChan">${ico("ext", 16)}${t("open_channel")}</button></div>
-    </div>
     <label class="lbl">${t("pay_method")}</label>
     <div class="field"><select id="payMethod">${Object.entries(PAY_LBL()).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
     <label class="lbl">${t("pay_receipt")}</label>
@@ -1494,12 +1490,11 @@ function openPay(r, due) {
     try { await navigator.clipboard.writeText(b.dataset.copy); } catch {}
     toast(t("copied2"));
   });
-  $("#payChan").onclick = () => openTg(CHANNEL);
   const save = $("#shSave");
   save.textContent = t("send_req");
   save.onclick = async () => {
     const method = $("#payMethod").value, f = $("#payFile").files[0];
-    if (method !== "stars" && !f) return toast(t("attach"));
+    if (!f) return toast(t("attach"));
     save.disabled = true;
     try {
       const image = f ? await fileToDataUrl(f) : null;
@@ -1523,7 +1518,7 @@ const vals = o => Object.values(o || {});
 // админ видит ожидающий заказ только после отправки заявки (или если он оплачен с баланса)
 const isSent = o => o.status !== "pending" || o.has_receipt || o.price - (o.paid_balance || 0) <= 0;
 async function fbApi(path, method, body) {
-  const db = await getDb(), uid = tgUser?.id || 0, [p, qs] = path.split("?"), seg = p.split("/").filter(Boolean);
+  const db = await getDb(), uid = curUser?.id || 0, [p, qs] = path.split("?"), seg = p.split("/").filter(Boolean);
   const done = async v => { await db.touch(); return v; };
   if (p === "/bootstrap") {
     const [cats, prods, mine] = await Promise.all([db.get("shop/cats"), db.get("shop/prods"), uid ? db.userOrders(uid) : null]);
@@ -1536,12 +1531,15 @@ async function fbApi(path, method, body) {
     };
   }
   if (p === "/order" && method === "POST") {
+    if (!uid) throw new Error("Войди в аккаунт");
     const prod = (await db.get("shop/prods/" + body.product_id));
     if (!prod || !prod.active) throw new Error("Товар недоступен");
-    const price = calcPrice({ ...prod, plans: prod.plans || [] }, body.days);
+    const days = Math.trunc(Number(body.days));
+    if (!(days >= 1 && days <= 3650)) throw new Error("Некорректный срок");
+    const price = calcPrice({ ...prod, plans: prod.plans || [] }, days);
     const id = await db.nextId();
-    await db.set("shop/orders/" + id, { id, user_id: uid, username: tgUser?.username || "", first_name: tgUser?.first_name || "",
-      product_id: prod.id, product_name: prod.name, days: body.days, price, paid_balance: 0,
+    await db.set("shop/orders/" + id, { id, user_id: uid, username: curUser?.username || "", first_name: curUser?.first_name || "",
+      product_id: prod.id, product_name: prod.name, days, price, paid_balance: 0,
       status: "pending", created: Math.floor(Date.now() / 1000), delivery: "", pay_method: "", has_receipt: false });
     await db.set("shop/uorders/" + uid + "/" + id, true);
     return done({ order_id: id, price, paid_balance: 0 });
@@ -1634,7 +1632,7 @@ Object.assign(I18N.ru, {
   m_pay_t: "Реквизиты для выплаты", m_pay_p: "Необязательно — способ можно согласовать в чате. Не указывай CVV, PIN, срок действия карты и коды из SMS.",
   m_bank: "Банк", m_bank_ph: "Название банка", m_card: "Номер карты", m_card_ph: "Необязательно",
   m_send: "Отправить на рассмотрение", m_sending: "Отправляем…", m_sent: "Заявка отправлена",
-  m_e_tg: "Открой приложение в Telegram, чтобы подать заявку.", m_e_video: "Вставь ссылку на ролик TikTok.",
+  m_e_tg: "Войди в аккаунт, чтобы подать заявку.", m_e_video: "Вставь ссылку на ролик TikTok.",
   m_e_user: "Укажи корректный TikTok username (латиница, цифры, точка, подчёркивание).", m_e_views: "Для заявки нужно не менее {0} просмотров.",
   m_e_card: "Номер карты: от 12 до 19 цифр.", m_e_bank: "Укажи банк для этих реквизитов.", m_e_dup: "Этот ролик уже подавали.",
   m_e_pending: "У тебя уже есть заявка на рассмотрении.", m_e_ban: "Подача заявок Media для тебя закрыта.",
@@ -1672,7 +1670,7 @@ Object.assign(I18N.en, {
   m_pay_t: "Payout details", m_pay_p: "Optional — you can agree on a method in the chat. Never share CVV, PIN, card expiry or SMS codes.",
   m_bank: "Bank", m_bank_ph: "Bank name", m_card: "Card number", m_card_ph: "Optional",
   m_send: "Submit for review", m_sending: "Sending…", m_sent: "Request sent",
-  m_e_tg: "Open the app in Telegram to submit a request.", m_e_video: "Paste a TikTok video link.",
+  m_e_tg: "Sign in to submit a request.", m_e_video: "Paste a TikTok video link.",
   m_e_user: "Enter a valid TikTok username (letters, digits, dot, underscore).", m_e_views: "At least {0} views are required.",
   m_e_card: "Card number: 12 to 19 digits.", m_e_bank: "Enter the bank for these details.", m_e_dup: "This video has already been submitted.",
   m_e_pending: "You already have a request under review.", m_e_ban: "Media requests are closed for you.",
@@ -1703,7 +1701,7 @@ const MEDIA = {
   tiers: [{ min: 2000, amount: 150 }, { min: 5000, amount: 450 }, { min: 10000, amount: 750 }],
   latest: null, mine: [], meta: {}, adminApps: {}, index: {}, started: false, chat: null, file: null, busy: false, adminView: "pending"
 };
-const mUid = () => tgUser?.id || 0;
+const mUid = () => curUser?.id || 0;
 const mRaw = () => window.FB?.raw;
 const rub = n => Number(n || 0).toLocaleString(locale()) + " ₽";
 const mTiers = () => [...MEDIA.tiers].sort((a, b) => a.min - b.min);
@@ -1745,7 +1743,7 @@ function notifPaint() {
   const open = MEDIA.chat;
   if (open) nMark(N.items.filter(i => String(i.chat) === String(open.T)).map(i => i.id));
   const seen = nSeen(), unread = N.items.filter(i => !seen.has(i.id));
-  if (N.ready && !open) { const f = unread.find(i => !N.known.has(i.id)); if (f) { toast(f.title); tg?.HapticFeedback?.notificationOccurred("success"); } }
+  if (N.ready && !open) { const f = unread.find(i => !N.known.has(i.id)); if (f) toast(f.title); }
   N.known = new Set([...(N.known || []), ...N.items.map(i => i.id)]);
   const badge = $("#bellBtn i"); badge.hidden = !unread.length; badge.textContent = unread.length > 9 ? "9+" : unread.length;
 }
@@ -1760,7 +1758,7 @@ $("#bellBtn").onclick = () => {
   const seen = nSeen();
   $("#nTitle").textContent = nt("Уведомления", "Notifications");
   $("#nList").innerHTML = N.items.map((i, k) => `<button class="nitem ${seen.has(i.id) ? "" : "un"}" data-n="${k}"><b>${esc(i.title)}</b><span>${esc(i.text)}</span><small>${i.ts ? mDate(i.ts) + ", " + mTime(i.ts) : ""}</small></button>`).join("") || `<div class="mc-empty">${nt("Пока нет уведомлений", "No notifications yet")}</div>`;
-  $("#nPanel").hidden = false; document.body.style.overflow = "hidden"; tg?.BackButton.show();
+  $("#nPanel").hidden = false; document.body.style.overflow = "hidden";
   nMark(N.items.map(i => i.id)); $("#bellBtn i").hidden = true;
 };
 $("#nBack").onclick = notifClose;
@@ -1887,7 +1885,7 @@ function mediaRender() {
     const body = st === "paid" ? t("m_st_paid_p", rub(L.amount)) : t("m_st_" + st + "_p");
     html += `<div class="mstat ${cls}"><div class="mt">${t("m_st_" + st + "_t")}</div><div class="hint">${esc(body)}</div>` +
       (L.reason ? `<div class="hint" style="margin-top:6px">${esc(t("m_reason", L.reason))}</div>` : "") +
-      (st === "paid" ? `<button class="btn sm" data-mm="review">${ico("star", 18)}${t("m_review")}</button>` : "") + `</div>`;
+      `</div>`;
     html += `<div class="card promo" data-mm="chat"><div class="chip a ${MEDIA.meta.userUnread ? "hasdot" : ""}">${ico("chat", 24)}</div>
       <div style="flex:1"><div class="t">${t("m_chat_admin")}</div><div class="s">${MEDIA.meta.userUnread ? t("m_chat_new") : t("m_chat_sub2")}</div></div>${ico("chevron-r", 22)}</div>`;
   }
@@ -1913,7 +1911,6 @@ $("#mViews").addEventListener("input", mediaRewardPreview);
 $("#screen-media").addEventListener("click", e => {
   const b = e.target.closest("[data-mm]"); if (!b) return;
   if (b.dataset.mm === "chat") mediaChatOpen(mUid(), false);
-  else if (b.dataset.mm === "review") openTg(REVIEWS);
 });
 $("#mediaPromo").onclick = () => showTab("media");
 $("#mediaItem").onclick = () => showTab("media");
@@ -1950,15 +1947,15 @@ $("#mSubmit").onclick = async () => {
     if (mine.val()?.status === "pending") throw new Error(t("m_e_pending"));
     if (dup.exists()) throw new Error(t("m_e_dup"));
     const id = R.push(R.r("media/apps")).key, ts = Date.now();
-    const name = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || tgUser.username || String(uid);
+    const name = [curUser.first_name, curUser.last_name].filter(Boolean).join(" ") || curUser.username || String(uid);
     const note = t("m_n_sent", tiktok, views.toLocaleString(locale()), rub(tier.amount));
     const { p } = mediaMsgPatch(R, uid, { role: "system", text: note, ts }, note, false);
     Object.assign(p, {
-      ["media/apps/" + id]: { uid, name, username: tgUser.username || "", tiktok, video: u.href, vkey, views, amount: tier.amount, status: "pending", ts },
+      ["media/apps/" + id]: { uid, name, username: curUser.username || "", tiktok, video: u.href, vkey, views, amount: tier.amount, status: "pending", ts },
       ["media/videos/" + vkey]: id,
       ["media/uapps/" + uid + "/" + id]: true,
       ["media/latest/" + uid]: { status: "pending", applicationId: id, amount: tier.amount, ts },
-      ["media/chatIndex/" + uid + "/name"]: name, ["media/chatIndex/" + uid + "/username"]: tgUser.username || ""
+      ["media/chatIndex/" + uid + "/name"]: name, ["media/chatIndex/" + uid + "/username"]: curUser.username || ""
     });
     if (bank || card) p["media/private/" + id] = { uid, bank: bank || null, card: card || null };
     await R.update(R.root, p);
@@ -2045,6 +2042,7 @@ $("#mcPrevX").onclick = mediaClearFile;
 $("#mcFile").onchange = () => {
   const f = $("#mcFile").files?.[0]; if (!f) return mediaClearFile();
   if (!f.type.startsWith("image/") || f.size > 8 * 1024 * 1024) { mediaClearFile(); return toast(t("m_img_err")); }
+  const old = $("#mcPrevImg").src; if (old.startsWith("blob:")) URL.revokeObjectURL(old);
   MEDIA.file = f; $("#mcPrevImg").src = URL.createObjectURL(f); $("#mcPrev").hidden = false;
 };
 $("#mcText").addEventListener("input", e => { e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 112) + "px"; });
@@ -2066,7 +2064,7 @@ async function mediaChatSend() {
     if (file) msg.photo = true;
     const { mid, p } = mediaMsgPatch(R, c.T, msg, text || t("m_photo"), c.asAdmin);
     if (file) p["media/photos/" + mid] = await fileToDataUrl(file, 1024);
-    if (!c.asAdmin) { p[`media/chatIndex/${c.T}/name`] = MEDIA.index[c.T]?.name || [tgUser?.first_name, tgUser?.last_name].filter(Boolean).join(" ") || String(c.T); p[`media/chatIndex/${c.T}/username`] = tgUser?.username || ""; }
+    if (!c.asAdmin) { p[`media/chatIndex/${c.T}/name`] = MEDIA.index[c.T]?.name || [curUser?.first_name, curUser?.last_name].filter(Boolean).join(" ") || String(c.T); p[`media/chatIndex/${c.T}/username`] = curUser?.username || ""; }
     await R.update(R.root, p);
     $("#mcText").value = ""; $("#mcText").style.height = "auto"; mediaClearFile();
   } catch (e) { toast(e.message || t("err")); }
@@ -2120,7 +2118,7 @@ $("#adminBody").addEventListener("click", e => {
   const k = b.dataset.m, id = b.dataset.id, R = mRaw();
   if (k === "view") { MEDIA.adminView = id; renderAdmin(); }
   else if (k === "chat") mediaChatOpen(id, true);
-  else if (k === "link") { const a = MEDIA.adminApps[id]; if (a?.video) openTg(a.video); }
+  else if (k === "link") { const a = MEDIA.adminApps[id]; if (a?.video) openExt(a.video); }
   else if (k === "tiers") openSheet(t("m_a_tiers_t"), [{ k: "v", label: t("m_a_tiers_l"), type: "textarea", rows: 5,
       value: mTiers().map(x => x.min + "=" + x.amount).join("\n") }], async v => {
     const arr = [...v.v.matchAll(/(\d+)\s*[=:\-\s]\s*(\d+)/g)].map(m => ({ min: +m[1], amount: +m[2] })).filter(x => x.min > 0);
@@ -2244,14 +2242,22 @@ async function nickSave(name) {
   name = String(name || "").trim();
   if (name.length < 2 || name.length > 24) throw new Error(AUTH_T("nick_bad"));
   await window.FB.auth.setName(name);
-  if (tgUser) tgUser.first_name = name;
+  if (curUser) curUser.first_name = name;
   renderAll();
   toast(AUTH_T("nick_saved"));
 }
 $("#nickBtn").onclick = () => openSheet(AUTH_T("nick_title"),
-  [{ k: "nick", label: AUTH_T("nick_label"), value: tgUser?.first_name || "", ph: AUTH_T("nick_label") }],
+  [{ k: "nick", label: AUTH_T("nick_label"), value: curUser?.first_name || "", ph: AUTH_T("nick_label") }],
   v => nickSave(v.nick));
 
+// Esc закрывает всплывающие окна
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (window.mediaChatIsOpen?.()) mediaChatClose();
+  else if (!$("#nPanel").hidden) notifClose();
+  else if ($("#sheet").classList.contains("open")) closeSheet();
+  else if (!$("#mLight").hidden) $("#mLight").hidden = true;
+});
 /* ───────── старт ───────── */
 $("#heroLogo").src = $("#logoImg").src;
 $("#authLogo").src = $("#logoImg").src;
@@ -2263,22 +2269,27 @@ renderAll();
 setAuthMode("login");
 
 // приложение открывается только после входа: onUser срабатывает при входе и при выходе
-let booted = false, watching = false;
+let booted = false, watching = false, bootUid = null;
 function onFbReady() {
   if (!window.FB?.ready) return showAuthErr(AUTH_T("auth_err_nosvc"));
   window.FB.auth.onUser(onUser);
 }
 async function onUser(user) {
+  const uid = user?.uid || null;
+  // смена аккаунта или выход после входа: перезагружаем страницу, чтобы не остались подписки прежнего пользователя
+  if (booted && uid !== bootUid) return void location.reload();
   if (!user) {
-    tgUser = null; S.me = null; S.orders = []; S.loaded = false;
+    curUser = null; S.me = null; S.orders = []; S.loaded = false;
     renderAll();
     $("#authGate").hidden = false;
     return;
   }
-  tgUser = {
-    id: user.uid, first_name: user.displayName || window.FB.pendingName || user.email.split("@")[0],
-    last_name: "", username: null, email: user.email, photo_url: null
+  curUser = {
+    id: uid, first_name: user.displayName || window.FB.pendingName || (user.email || "").split("@")[0] || "User",
+    last_name: "", username: null, email: user.email || "", photo_url: null
   };
+  window.FB.pendingName = "";
+  bootUid = uid;
   $("#authGate").hidden = true;
   renderAll();
   if (booted) return void load().catch(() => {});
