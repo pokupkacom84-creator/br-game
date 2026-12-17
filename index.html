@@ -737,6 +737,8 @@ let curUser = null; // пользователь Firebase Auth (вход по e-m
 
 const ADMIN_EMAILS = ["pokupkacom84@gmail.com"]; // администраторы по e-mail (в нижнем регистре)
 const PAY = { card: "5599002133562019", gram: "UQBVnTgy5FoMY05c64GV0DHQ2HW2aCtrjBRxws8FwMLXTqoA" };
+// ЮMoney: укажи номер кошелька (например 4100...). Без него кнопка оплаты покажет ошибку.
+const YM = { wallet: "" };
 const isAdmin = () => !!(S.me?.is_admin || (curUser?.email && ADMIN_EMAILS.includes(curUser.email.toLowerCase())));
 
 const S = { me: null, cats: [], prods: [], orders: [], friends: [], links: {}, cat: null, prod: null, days: 7,
@@ -845,7 +847,7 @@ function daysWord(n) {
 const dd = n => `${n} ${daysWord(n)}`;
 const locale = () => LANG === "ru" ? "ru-RU" : "en-US";
 const STATUS = () => ({ pending: t("st_pending"), done: t("st_done"), rejected: t("st_rejected") });
-const PAY_LBL = () => ({ card: t("pay_card"), gram: "Gram" });
+const PAY_LBL = () => ({ card: t("pay_card"), gram: "Gram", ym: "ЮMoney" });
 
 function savePrefs() {
   PREFS = { lang: LANG, theme: S.theme };
@@ -1469,6 +1471,26 @@ function fileToDataUrl(file, max = 1280, quality = 0.8) {
 async function thumbOf(src) {
   return fileToDataUrl(await (await fetch(src)).blob(), 200, 0.85);
 }
+async function payYooMoney(r, id, due) {
+  if (!YM.wallet) throw new Error(nt("Не указан кошелёк ЮMoney", "YooMoney wallet is not set"));
+  const amount = Math.round(due);
+  if (!(amount > 0)) throw new Error(t("err"));
+  // заказ создаём, если его ещё нет; способ оплаты фиксируем, чтобы админ видел заказ
+  if (!id) id = (await api("/order", "POST", { product_id: r.product_id, days: r.days })).order_id;
+  await api(`/order/${id}/receipt`, "POST", { method: "ym", image: null });
+  fb("event", "add_payment_info", { payment_type: "ym" });
+  // переход на платёжную форму ЮMoney (quickpay); label = номер заказа, по нему потом сверяем оплату
+  const back = location.href.split("?")[0].split("#")[0] + "?ym=" + id;
+  const f = document.createElement("form");
+  f.method = "POST"; f.action = "https://yoomoney.ru/quickpay/confirm.xml"; f.style.display = "none";
+  const fields = { receiver: YM.wallet, "quickpay-form": "shop", targets: "Flux, заказ #" + id,
+    sum: amount, label: String(id), successURL: back };
+  Object.entries(fields).forEach(([k, v]) => {
+    const i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = v; f.appendChild(i);
+  });
+  document.body.appendChild(f);
+  f.submit();
+}
 function openPay(r, due) {
   const el = $("#sheet");
   let id = r.order_id;
@@ -1481,6 +1503,8 @@ function openPay(r, due) {
   $(".sh-title", el).textContent = id ? t("pay_title", id) : nt("Оплата заказа", "Order payment");
   $(".sh-body", el).innerHTML = `
     <p class="hint" style="margin:6px 0 0">${t("pay_due", due)}</p>
+    <button class="btn block" id="ymBtn" style="margin-top:12px">${nt("Оплатить через ЮMoney", "Pay with YooMoney")}</button>
+    <p class="hint" style="margin:6px 0 0">${nt("Откроется сайт ЮMoney. После оплаты вернёшься в приложение.", "You will be taken to YooMoney. After payment you will return to the app.")}</p>
     ${row(t("pay_card"), PAY.card.replace(/(\d{4})(?=\d)/g, "$1 "), PAY.card)}
     ${row(t("pay_gram"), PAY.gram, PAY.gram)}
     <label class="lbl">${t("pay_method")}</label>
@@ -1491,6 +1515,10 @@ function openPay(r, due) {
     try { await navigator.clipboard.writeText(b.dataset.copy); } catch {}
     toast(t("copied2"));
   });
+  $("#ymBtn").onclick = async () => {
+    const b = $("#ymBtn"); b.disabled = true;
+    try { await payYooMoney(r, id, due); } catch (e) { toast(e.message || t("err")); b.disabled = false; }
+  };
   const save = $("#shSave");
   save.textContent = t("send_req");
   save.onclick = async () => {
@@ -2333,6 +2361,11 @@ async function onUser(user) {
   let timer;
   if (!watching) { watching = true; fb("watch", () => { clearTimeout(timer); timer = setTimeout(() => load().catch(() => {}), 400); }); }
   load().catch(e => toast(e.message));
+  const ymOrder = new URLSearchParams(location.search).get("ym");
+  if (ymOrder) {
+    history.replaceState(null, "", location.pathname);
+    toast(nt("Спасибо! Заказ #" + ymOrder + " ждёт подтверждения оплаты.", "Thanks! Order #" + ymOrder + " is awaiting payment confirmation."));
+  }
 }
 if (window.FB) onFbReady(); else window.addEventListener("fb-ready", onFbReady, { once: true });
 </script>
