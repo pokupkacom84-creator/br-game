@@ -511,6 +511,8 @@
             <div class="u" id="userHandle"></div>
             <div class="u" id="userId"></div>
             <button class="btn sm outline" id="nickBtn" type="button" style="margin-top:10px" data-au="nick_btn"></button>
+        <button class="btn sm outline" id="avatarBtn" type="button" style="margin-top:10px" data-au="avatar_btn"></button>
+        <button class="btn sm outline" id="avatarDelBtn" type="button" style="margin-top:10px" data-au="avatar_remove"></button>
           </div>
         </div>
       </div>
@@ -661,6 +663,7 @@
     </div>
   </div>
 
+  <input type="file" id="avatarInput" accept="image/*" hidden>
   <div class="toast" id="toast"></div>
 </div>
 
@@ -1162,7 +1165,10 @@ $("#menuLaunchBtn").onclick = async () => {
       return;
     }
     const issuedKey = menuKeyFromOrder(order);
-    if (typeof native.launchWithKey === "function") native.launchWithKey(uid, issuedKey);
+    const av = loadAvatar(uid);
+    if (av) nativeCall("setAvatarData", av);
+    if (typeof native.launchUser === "function") native.launchUser(uid, issuedKey, curUser?.first_name || "");
+    else if (typeof native.launchWithKey === "function") native.launchWithKey(uid, issuedKey);
     else native.launch(uid);
   } catch (e) {
     toast(LANG === "ru" ? "Не удалось проверить подписку. Попробуй обновить приложение." : "Couldn't verify the subscription. Refresh the app and try again.");
@@ -2167,7 +2173,7 @@ const AUTH_I18N = {
     auth_err_exists: "Аккаунт с этим e-mail уже есть. Войдите.", auth_err_net: "Нет соединения. Проверь интернет.",
     auth_err_many: "Слишком много попыток. Подожди немного.", auth_err_nosvc: "Сервис временно недоступен.",
     auth_err_default: "Не удалось выполнить действие. Попробуй ещё раз.", logout: "Выйти из аккаунта",
-    auth_logout_done: "Вы вышли из аккаунта.", nick_btn: "Изменить никнейм", nick_title: "Никнейм", nick_label: "Никнейм (2–24 символа)", nick_bad: "Никнейм должен быть от 2 до 24 символов.", nick_saved: "Никнейм сохранён." },
+    auth_logout_done: "Вы вышли из аккаунта.", nick_btn: "Изменить никнейм", nick_title: "Никнейм", nick_label: "Никнейм (2–24 символа)", nick_bad: "Никнейм должен быть от 2 до 24 символов.", nick_saved: "Никнейм сохранён.", avatar_btn: "Сменить аватар", avatar_remove: "Удалить аватар", avatar_saved: "Аватар обновлён. Он появится в водяном знаке меню.", avatar_err: "Не удалось обработать фото.", avatar_removed: "Аватар удалён." },
   en: { auth_title: "Flux", auth_sub: "Sign in or create an account with your e-mail", auth_tab_login: "Sign in", auth_tab_reg: "Register",
     auth_name_ph: "Name", auth_email_ph: "E-mail", auth_pass_ph: "Password (at least 6 characters)",
     auth_submit_login: "Sign in", auth_submit_reg: "Create account", auth_forgot: "Forgot password?",
@@ -2176,7 +2182,7 @@ const AUTH_I18N = {
     auth_err_exists: "An account with this e-mail already exists. Please sign in.", auth_err_net: "No connection. Check your internet.",
     auth_err_many: "Too many attempts. Please wait a bit.", auth_err_nosvc: "Service is temporarily unavailable.",
     auth_err_default: "Something went wrong. Please try again.", logout: "Sign out",
-    auth_logout_done: "You have signed out.", nick_btn: "Change nickname", nick_title: "Nickname", nick_label: "Nickname (2–24 characters)", nick_bad: "The nickname must be 2 to 24 characters.", nick_saved: "Nickname saved." }
+    auth_logout_done: "You have signed out.", nick_btn: "Change nickname", nick_title: "Nickname", nick_label: "Nickname (2–24 characters)", nick_bad: "The nickname must be 2 to 24 characters.", nick_saved: "Nickname saved.", avatar_btn: "Change avatar", avatar_remove: "Remove avatar", avatar_saved: "Avatar updated. It will show in the menu watermark.", avatar_err: "Couldn't process the photo.", avatar_removed: "Avatar removed." }
 };
 const AUTH_T = k => (AUTH_I18N[LANG] || AUTH_I18N.ru)[k] || AUTH_I18N.ru[k] || k;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -2239,6 +2245,7 @@ async function nickSave(name) {
   name = String(name || "").trim();
   if (name.length < 2 || name.length > 24) throw new Error(AUTH_T("nick_bad"));
   await window.FB.auth.setName(name);
+  nativeCall("setDisplayName", name);
   if (curUser) curUser.first_name = name;
   renderAll();
   toast(AUTH_T("nick_saved"));
@@ -2246,6 +2253,30 @@ async function nickSave(name) {
 $("#nickBtn").onclick = () => openSheet(AUTH_T("nick_title"),
   [{ k: "nick", label: AUTH_T("nick_label"), value: curUser?.first_name || "", ph: AUTH_T("nick_label") }],
   v => nickSave(v.nick));
+
+/* ───────── аватар: профиль и водяной знак в меню ───────── */
+const avKey = uid => "flux_avatar_" + uid;
+function loadAvatar(uid) { try { return localStorage.getItem(avKey(uid)) || null; } catch { return null; } }
+function saveAvatar(uid, url) { try { if (url) localStorage.setItem(avKey(uid), url); else localStorage.removeItem(avKey(uid)); } catch {} }
+const nativeCall = (fn, ...a) => { try { return window.FluxNative?.[fn]?.(...a); } catch { return undefined; } };
+async function avatarPick(file) {
+  if (!curUser) return;
+  try {
+    const url = await fileToDataUrl(file, 256, 0.85);
+    saveAvatar(curUser.id, url); curUser.photo_url = url; renderAll();
+    nativeCall("setAvatarData", url);
+    toast(AUTH_T("avatar_saved"));
+  } catch { toast(AUTH_T("avatar_err")); }
+}
+$("#avatar").onclick = () => $("#avatarInput").click();
+$("#avatarBtn").onclick = () => $("#avatarInput").click();
+$("#avatarInput").onchange = () => { const f = $("#avatarInput").files?.[0]; $("#avatarInput").value = ""; if (f) avatarPick(f); };
+$("#avatarDelBtn").onclick = () => {
+  if (!curUser) return;
+  saveAvatar(curUser.id, null); curUser.photo_url = null; renderAll();
+  nativeCall("setAvatarData", "");
+  toast(AUTH_T("avatar_removed"));
+};
 
 // Esc закрывает всплывающие окна
 document.addEventListener("keydown", e => {
@@ -2283,7 +2314,7 @@ async function onUser(user) {
   }
   curUser = {
     id: uid, first_name: user.displayName || window.FB.pendingName || (user.email || "").split("@")[0] || "User",
-    last_name: "", username: null, email: user.email || "", photo_url: null
+    last_name: "", username: null, email: user.email || "", photo_url: loadAvatar(uid)
   };
   window.FB.pendingName = "";
   bootUid = uid;
