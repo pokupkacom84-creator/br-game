@@ -802,7 +802,7 @@ ru: {
   promo_days_bad: "Укажи целое число дней в допустимом диапазоне.", promo_no_user: "Войди в аккаунт, чтобы активировать промокод.",
   promo_admin_tab: "Промокоды", promo_add: "+ Создать промокод", promo_none: "Промокодов пока нет.",
   promo_create: "Новый промокод", promo_edit: "Настройки промокода", promo_code: "Код промокода",
-  promo_code_ph: "Оставь пустым — код создастся автоматически", promo_days: "Срок ключа (дней)", promo_active: "Активен",
+  promo_code_ph: "Оставь пустым — код создастся автоматически", promo_days: "Срок ключа (дней)", promo_max_uses: "Лимит активаций (0 — без ограничений)", promo_uses: "Использовано: {0} / {1}", promo_limit_bad: "Лимит должен быть 0 (без ограничений) или не меньше уже использованного количества.", promo_limit_reached: "Лимит активаций этого промокода исчерпан.", promo_active: "Активен",
   promo_created: "Создан промокод: {0}", promo_status_on: "Активен", promo_status_off: "Отключён",
   promo_edit_btn: "Изменить", promo_disable: "Отключить", promo_enable: "Включить", promo_delete: "Удалить",
   promo_delete_confirm: "Удалить промокод {0}? Уже выданные ключи останутся у пользователей.",
@@ -850,7 +850,7 @@ en: {
   promo_days_bad: "Enter a whole number of days within the supported range.", promo_no_user: "Sign in to redeem a promo code.",
   promo_admin_tab: "Promo codes", promo_add: "+ Create promo code", promo_none: "No promo codes yet.",
   promo_create: "New promo code", promo_edit: "Edit promo code", promo_code: "Promo code",
-  promo_code_ph: "Leave blank to generate a code automatically", promo_days: "Key duration (days)", promo_active: "Active",
+  promo_code_ph: "Leave blank to generate a code automatically", promo_days: "Key duration (days)", promo_max_uses: "Activation limit (0 — unlimited)", promo_uses: "Used: {0} / {1}", promo_limit_bad: "Limit must be 0 (unlimited) or at least the number already used.", promo_limit_reached: "This promo code has reached its activation limit.", promo_active: "Active",
   promo_created: "Promo code created: {0}", promo_status_on: "Active", promo_status_off: "Disabled",
   promo_edit_btn: "Edit", promo_disable: "Disable", promo_enable: "Enable", promo_delete: "Delete",
   promo_delete_confirm: "Delete promo code {0}? Existing issued keys will remain active.",
@@ -1433,6 +1433,7 @@ async function renderAdmin() {
               <div style="flex:1;min-width:0">
                 <div style="font-size:17px;font-weight:600;overflow-wrap:anywhere">${esc(p.code)}</div>
                 <div class="hint" style="margin-top:4px">${t("promo_day_line", Number(p.days) || 0)}</div>
+                <div class="hint">${t("promo_uses", Number(p.usedCount) || 0, Number(p.maxUses) > 0 ? Number(p.maxUses) : "∞")}</div>
                 <div class="mmeta">${p.active ? t("promo_status_on") : t("promo_status_off")}</div>
               </div>
             </div>
@@ -1472,11 +1473,14 @@ function promoSheet(p) {
   openSheet(p ? t("promo_edit") : t("promo_create"), [
     { k: "code", label: t("promo_code"), value: p?.code || "", ph: t("promo_code_ph") },
     { k: "days", label: t("promo_days"), type: "number", value: p?.days ?? 30, ph: "30" },
+    { k: "maxUses", label: t("promo_max_uses"), type: "number", value: p?.maxUses ?? 0, ph: "0" },
     { k: "active", label: t("promo_active"), type: "check", value: p ? p.active === true : true }
   ], async v => {
     const entered = String(v.code || "").trim();
     const code = normalizePromoCode(entered || (p ? p.code : randomCode()));
-    const result = await api("/admin/promo", "POST", { code, oldCode: p?.code || "", days: promoDaysValue(v.days), active: !!v.active });
+    const maxUses = Number(v.maxUses);
+    if (!Number.isSafeInteger(maxUses) || maxUses < 0 || (maxUses > 0 && maxUses < Number(p?.usedCount || 0))) throw new Error(t("promo_limit_bad"));
+    const result = await api("/admin/promo", "POST", { code, oldCode: p?.code || "", days: promoDaysValue(v.days), maxUses, active: !!v.active });
     await load();
     if (!p) toast(t("promo_created", result.code));
   });
@@ -1523,7 +1527,7 @@ function adminAct(act, id, code = "") {
     (navigator.clipboard?.writeText ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(t("copied2"))).catch(() => toast(text));
   } else if (act === "promo-toggle") {
     const p = S.promos.find(x => x.code === code); if (!p) return;
-    api("/admin/promo", "POST", { code: p.code, oldCode: p.code, days: p.days, active: !p.active })
+    api("/admin/promo", "POST", { code: p.code, oldCode: p.code, days: p.days, maxUses: p.maxUses ?? 0, active: !p.active })
       .then(() => load()).catch(e => toast(e.message || t("err")));
   } else if (act === "promo-delete") {
     confirmDlg(t("promo_delete_confirm", code), async () => {
@@ -1716,10 +1720,23 @@ async function fbApi(path, method, body) {
     const codeId = promoCodeId(code), claimPath = "promoRedemptions/" + uid + "/" + codeId;
     let claim = await db.get(claimPath);
     if (claim?.complete) throw new Error(t("promo_used"));
+    const promoPath = "shop/promos/" + codeId;
+    const promoTx = await db.transaction(promoPath, current => {
+      if (!current || current.active !== true || normalizePromoCode(current.code) !== code) return;
+      const redeemers = current.redeemers || {};
+      if (redeemers[String(uid)] === true) return current; // retry by the same account; do not consume another slot
+      const maxUses = Number(current.maxUses) || 0, usedCount = Number(current.usedCount) || 0;
+      if (maxUses > 0 && usedCount >= maxUses) return;
+      return { ...current, redeemers: { ...redeemers, [String(uid)]: true }, usedCount: usedCount + 1 };
+    });
+    const reservedPromo = promoTx.snapshot?.val();
+    if (!promoTx.committed || !reservedPromo || reservedPromo.redeemers?.[String(uid)] !== true) {
+      const currentPromo = await db.get(promoPath);
+      if (currentPromo?.active === true && Number(currentPromo.maxUses) > 0 && Number(currentPromo.usedCount) >= Number(currentPromo.maxUses)) throw new Error(t("promo_limit_reached"));
+      throw new Error(t("promo_bad_code"));
+    }
     if (!claim) {
-      const promo = await db.get("shop/promos/" + codeId);
-      if (!promo || promo.active !== true || normalizePromoCode(promo.code) !== code) throw new Error(t("promo_bad_code"));
-      const days = promoDaysValue(promo.days);
+      const days = promoDaysValue(reservedPromo.days);
       const createdAt = Date.now(), key = await uniqueMenuKey(db), orderId = await db.nextId();
       const candidate = { code, codeId, key, orderId, days, expiresAt: createdAt + days * 86400000, createdAt, complete: false };
       const tx = await db.transaction(claimPath, current => current ? undefined : candidate);
@@ -1776,8 +1793,9 @@ async function fbApi(path, method, body) {
         if (!previous) throw new Error("Промокод не найден.");
         if (oldId !== codeId && targetRecord) throw new Error("Промокод с таким названием уже существует.");
       } else if (targetRecord) throw new Error("Промокод с таким названием уже существует.");
-      const now = Date.now();
-      const record = { code, days, active: body.active === true, createdAt: previous?.createdAt || now,
+      const now = Date.now(), maxUses = Number(body.maxUses ?? previous?.maxUses ?? 0), usedCount = Number(previous?.usedCount) || 0;
+      if (!Number.isSafeInteger(maxUses) || maxUses < 0 || (maxUses > 0 && maxUses < usedCount)) throw new Error(t("promo_limit_bad"));
+      const record = { ...(previous || {}), code, days, maxUses, usedCount, redeemers: previous?.redeemers || {}, active: body.active === true, createdAt: previous?.createdAt || now,
         createdBy: previous?.createdBy || String(uid), updatedAt: now };
       await db.set(targetPath, record);
       if (oldId && oldId !== codeId) await db.remove("shop/promos/" + oldId);
