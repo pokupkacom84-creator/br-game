@@ -518,6 +518,16 @@
       </div>
 
       <button class="btn block outline" id="logoutBtn" type="button" style="margin-bottom:6px" data-au="logout"></button>
+
+      <div class="card" id="promoRedeemCard">
+        <div style="font-size:20px;font-weight:500;margin-bottom:6px" data-i18n="promo_title"></div>
+        <p class="hint" style="margin-bottom:12px" data-i18n="promo_desc"></p>
+        <label class="lbl" for="promoCodeInput" data-i18n="promo_input"></label>
+        <div class="field"><input id="promoCodeInput" maxlength="48" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="promo_input_ph"></div>
+        <button class="btn block" id="promoRedeemBtn" type="button" data-i18n="promo_redeem"></button>
+        <p class="hint" style="margin-top:10px" data-i18n="promo_redeem_hint"></p>
+      </div>
+
       <div class="section-title" data-i18n="orders"></div>
       <div class="card empty" id="subsEmpty">
         <div class="big"><svg width="52" height="52"><use href="#i-key"/></svg></div>
@@ -598,6 +608,7 @@
         <button data-a="prods" data-i18n="a_prods"></button>
         <button data-a="cats" data-i18n="a_cats"></button>
         <button data-a="media" data-i18n="m_a_tab"></button>
+        <button data-a="promos" data-i18n="promo_admin_tab"></button>
         <button data-a="more" data-i18n="a_more"></button>
       </div>
       <div id="adminBody"></div>
@@ -713,6 +724,7 @@ try {
     set: (p, v) => set(ref(db, p), v),
     update: (p, v) => update(ref(db, p), v),
     remove: p => remove(ref(db, p)),
+    transaction: (p, fn) => runTransaction(ref(db, p), fn, { applyLocally: false }),
     nextId: async () => (await runTransaction(ref(db, "shop/seq"), c => (c || 0) + 1)).snapshot.val(),
     // заказы пользователя: берём список id из shop/uorders/{uid} и читаем каждый заказ (индекс в правилах не нужен)
     userOrders: async id => {
@@ -741,7 +753,7 @@ const PAY = { card: "5599002133562019", gram: "UQBVnTgy5FoMY05c64GV0DHQ2HW2aCtrj
 const YM = { wallet: "4100118891507332" };
 const isAdmin = () => !!(S.me?.is_admin || (curUser?.email && ADMIN_EMAILS.includes(curUser.email.toLowerCase())));
 
-const S = { me: null, cats: [], prods: [], orders: [], friends: [], links: {}, cat: null, prod: null, days: 7,
+const S = { me: null, cats: [], prods: [], orders: [], promos: [], friends: [], links: {}, cat: null, prod: null, days: 7,
             tab: "home", adminTab: "orders", theme: "auto", loaded: false };
 
 const $  = (s, el = document) => el.querySelector(s);
@@ -783,6 +795,18 @@ ru: {
   err: "Ошибка", photo_err: "Не удалось прочитать фото", dup_support: "Дублировать чек в поддержку, чтобы админ увидел сразу?",
   save: "Сохранить", cancel: "Отмена", mem_full: "Память устройства заполнена",
   admin_h: "Админка", a_orders: "Заказы", a_prods: "Товары", a_cats: "Категории", a_more: "Ещё",
+  promo_title: "Активация промокода", promo_desc: "Введи промокод, чтобы получить персональный ключ FluxMod.",
+  promo_input: "Промокод", promo_input_ph: "Например, FLUX-WINTER-2026", promo_redeem: "Активировать ключ",
+  promo_redeem_hint: "Один промокод можно активировать один раз на аккаунт.", promo_ok: "Ключ активирован на {0} дн.",
+  promo_bad_code: "Промокод не найден или отключён.", promo_used: "Этот промокод уже активирован в твоём аккаунте.",
+  promo_days_bad: "Укажи целое число дней в допустимом диапазоне.", promo_no_user: "Войди в аккаунт, чтобы активировать промокод.",
+  promo_admin_tab: "Промокоды", promo_add: "+ Создать промокод", promo_none: "Промокодов пока нет.",
+  promo_create: "Новый промокод", promo_edit: "Настройки промокода", promo_code: "Код промокода",
+  promo_code_ph: "Оставь пустым — код создастся автоматически", promo_days: "Срок ключа (дней)", promo_active: "Активен",
+  promo_created: "Создан промокод: {0}", promo_status_on: "Активен", promo_status_off: "Отключён",
+  promo_edit_btn: "Изменить", promo_disable: "Отключить", promo_enable: "Включить", promo_delete: "Удалить",
+  promo_delete_confirm: "Удалить промокод {0}? Уже выданные ключи останутся у пользователей.",
+  promo_copy: "Копировать код", promo_day_line: "{0} дн. · один раз на аккаунт", promo_order: "Промокод {0}",
   a_no_receipt: "Чек ещё не прислан", a_pay: "Оплата: {0}", a_from_bal: "с баланса {0} ₽", a_deliver: "Выдать", a_reject: "Отклонить", a_no_pending: "Нет ожидающих заказов",
   a_add_cat: "+ Категория", a_active: "активна", a_hidden: "скрыта", a_products_n: "товаров: {0}", a_edit: "Изменить", a_delete: "Удалить", a_no_cats: "Категорий нет.",
   a_add_prod: "+ Товар", a_no_cat: "без категории", a_p_active: "активен", a_p_hidden: "скрыт", a_no_prods: "Товаров нет.",
@@ -819,6 +843,18 @@ en: {
   err: "Error", photo_err: "Couldn't read the photo", dup_support: "Forward the receipt to support so the admin sees it right away?",
   save: "Save", cancel: "Cancel", mem_full: "Device storage is full",
   admin_h: "Admin", a_orders: "Orders", a_prods: "Products", a_cats: "Categories", a_more: "More",
+  promo_title: "Redeem a promo code", promo_desc: "Enter a promo code to receive your personal FluxMod key.",
+  promo_input: "Promo code", promo_input_ph: "For example, FLUX-WINTER-2026", promo_redeem: "Activate key",
+  promo_redeem_hint: "Each promo code can be redeemed once per account.", promo_ok: "Key activated for {0} days.",
+  promo_bad_code: "Promo code not found or disabled.", promo_used: "This promo code has already been redeemed on your account.",
+  promo_days_bad: "Enter a whole number of days within the supported range.", promo_no_user: "Sign in to redeem a promo code.",
+  promo_admin_tab: "Promo codes", promo_add: "+ Create promo code", promo_none: "No promo codes yet.",
+  promo_create: "New promo code", promo_edit: "Edit promo code", promo_code: "Promo code",
+  promo_code_ph: "Leave blank to generate a code automatically", promo_days: "Key duration (days)", promo_active: "Active",
+  promo_created: "Promo code created: {0}", promo_status_on: "Active", promo_status_off: "Disabled",
+  promo_edit_btn: "Edit", promo_disable: "Disable", promo_enable: "Enable", promo_delete: "Delete",
+  promo_delete_confirm: "Delete promo code {0}? Existing issued keys will remain active.",
+  promo_copy: "Copy code", promo_day_line: "{0} days · once per account", promo_order: "Promo code {0}",
   a_no_receipt: "No receipt yet", a_pay: "Payment: {0}", a_from_bal: "from balance {0} ₽", a_deliver: "Deliver", a_reject: "Decline", a_no_pending: "No pending orders",
   a_add_cat: "+ Category", a_active: "active", a_hidden: "hidden", a_products_n: "products: {0}", a_edit: "Edit", a_delete: "Delete", a_no_cats: "No categories.",
   a_add_prod: "+ Product", a_no_cat: "no category", a_p_active: "active", a_p_hidden: "hidden", a_no_prods: "No products.",
@@ -1120,6 +1156,23 @@ function renderProfile() {
     if (o) openPay({ order_id: o.id }, o.price - (o.paid_balance || 0));
   });
 }
+$("#promoRedeemBtn").onclick = async () => {
+  if (!curUser?.id) return toast(t("promo_no_user"));
+  const input = $("#promoCodeInput"), button = $("#promoRedeemBtn"), code = normalizePromoCode(input.value);
+  if (!code) return toast(t("promo_bad_code"));
+  button.disabled = true;
+  try {
+    const result = await api("/promo/redeem", "POST", { code });
+    input.value = "";
+    await load();
+    showTab("profile");
+    toast(t("promo_ok", result.days));
+  } catch (e) {
+    toast(e.message || t("err"));
+  } finally { button.disabled = false; }
+};
+$("#promoCodeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#promoRedeemBtn").click(); });
+
 function menuKeyFromOrder(order) {
   if (!order || order.status !== "done") return "";
   const match = String(order.delivery || "").toUpperCase().match(/FLUX-KEY-[A-Z0-9]{5}/);
@@ -1370,6 +1423,26 @@ async function renderAdmin() {
             </div>
           </div>`;
         }).join("") || `<p class="sub">${t("a_no_prods")}</p>`);
+    } else if (S.adminTab === "promos") {
+      S.promos = (await api("/admin/promos")).promos || [];
+      body.innerHTML = `<button class="btn block" data-act="promo-add" style="margin-bottom:14px">${t("promo_add")}</button>` +
+        (S.promos.map((p, i) => `
+          <div class="card reveal" style="--i:${i}">
+            <div style="display:flex;align-items:flex-start;gap:12px">
+              <div class="chip a">${ico("gift", 24)}</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:17px;font-weight:600;overflow-wrap:anywhere">${esc(p.code)}</div>
+                <div class="hint" style="margin-top:4px">${t("promo_day_line", Number(p.days) || 0)}</div>
+                <div class="mmeta">${p.active ? t("promo_status_on") : t("promo_status_off")}</div>
+              </div>
+            </div>
+            <div class="acts">
+              <button class="btn sm outline" data-act="promo-copy" data-code="${esc(p.code)}">${ico("copy", 16)}${t("promo_copy")}</button>
+              <button class="btn sm outline" data-act="promo-edit" data-code="${esc(p.code)}">${t("promo_edit_btn")}</button>
+              <button class="btn sm outline" data-act="promo-toggle" data-code="${esc(p.code)}">${p.active ? t("promo_disable") : t("promo_enable")}</button>
+              <button class="btn sm danger" data-act="promo-delete" data-code="${esc(p.code)}">${t("promo_delete")}</button>
+            </div>
+          </div>`).join("") || `<div class="card empty"><h3>${t("promo_none")}</h3></div>`);
     } else if (S.adminTab === "media") {
       await mediaAdminRender(body);
     } else {
@@ -1392,8 +1465,22 @@ async function renderAdmin() {
 
 $("#adminBody").onclick = e => {
   const b = e.target.closest("[data-act]");
-  if (b) adminAct(b.dataset.act, +b.dataset.id);
+  if (b) adminAct(b.dataset.act, +b.dataset.id, b.dataset.code || "");
 };
+
+function promoSheet(p) {
+  openSheet(p ? t("promo_edit") : t("promo_create"), [
+    { k: "code", label: t("promo_code"), value: p?.code || "", ph: t("promo_code_ph") },
+    { k: "days", label: t("promo_days"), type: "number", value: p?.days ?? 30, ph: "30" },
+    { k: "active", label: t("promo_active"), type: "check", value: p ? p.active === true : true }
+  ], async v => {
+    const entered = String(v.code || "").trim();
+    const code = normalizePromoCode(entered || (p ? p.code : randomCode()));
+    const result = await api("/admin/promo", "POST", { code, oldCode: p?.code || "", days: promoDaysValue(v.days), active: !!v.active });
+    await load();
+    if (!p) toast(t("promo_created", result.code));
+  });
+}
 
 function catSheet(c) {
   openSheet(c ? t("s_cat") : t("s_new_cat"), [
@@ -1428,8 +1515,22 @@ async function prodSheet(p) {
   });
 }
 
-function adminAct(act, id) {
-  if (act === "deliver") {
+function adminAct(act, id, code = "") {
+  if (act === "promo-add") promoSheet(null);
+  else if (act === "promo-edit") promoSheet(S.promos.find(x => x.code === code));
+  else if (act === "promo-copy") {
+    const text = code;
+    (navigator.clipboard?.writeText ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(t("copied2"))).catch(() => toast(text));
+  } else if (act === "promo-toggle") {
+    const p = S.promos.find(x => x.code === code); if (!p) return;
+    api("/admin/promo", "POST", { code: p.code, oldCode: p.code, days: p.days, active: !p.active })
+      .then(() => load()).catch(e => toast(e.message || t("err")));
+  } else if (act === "promo-delete") {
+    confirmDlg(t("promo_delete_confirm", code), async () => {
+      try { await api("/admin/promo/" + promoCodeId(code), "DELETE", {}); await load(); }
+      catch (e) { toast(e.message || t("err")); }
+    });
+  } else if (act === "deliver") {
     confirmDlg("Подтвердить оплату и выдать уникальный ключ FluxMod на срок оплаченного тарифа?", async () => {
       try { await api(`/admin/order/${id}/deliver`, "POST", { generateMenuKey: true }); toast("Ключ выдан"); renderAdmin(); }
       catch (e) { toast(e.message || "Не удалось выдать ключ"); }
@@ -1546,6 +1647,34 @@ async function getDb() {
 const vals = o => Object.values(o || {});
 // админ видит ожидающий заказ только после отправки заявки (или если он оплачен с баланса)
 const isSent = o => o.status !== "pending" || o.has_receipt || o.price - (o.paid_balance || 0) <= 0;
+const MAX_PROMO_DAYS = Math.floor((8640000000000000 - Date.now()) / 86400000);
+function normalizePromoCode(raw) { return String(raw || "").trim().replace(/\s+/g, " ").toLocaleUpperCase("en-US"); }
+function promoCodeId(code) {
+  const bytes = new TextEncoder().encode(String(code));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function promoDaysValue(raw) {
+  const days = Number(raw);
+  const expiresAt = Date.now() + days * 86400000;
+  if (!Number.isSafeInteger(days) || days < 1 || days > MAX_PROMO_DAYS || !Number.isFinite(expiresAt) || expiresAt > 8640000000000000) throw new Error(t("promo_days_bad"));
+  return days;
+}
+function randomCode(prefix = "FLUX-") {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(8); crypto.getRandomValues(bytes);
+  return prefix + Array.from(bytes, b => alphabet[b % alphabet.length]).join("");
+}
+async function uniqueMenuKey(db) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const bytes = new Uint8Array(5); crypto.getRandomValues(bytes);
+    const key = "FLUX-KEY-" + Array.from(bytes, b => alphabet[b % alphabet.length]).join("");
+    if (!(await db.get("keys/" + key))) return key;
+  }
+  throw new Error("Не удалось создать уникальный ключ. Повтори попытку.");
+}
 async function fbApi(path, method, body) {
   const db = await getDb(), uid = curUser?.id || 0, [p, qs] = path.split("?"), seg = p.split("/").filter(Boolean);
   const done = async v => { await db.touch(); return v; };
@@ -1580,6 +1709,40 @@ async function fbApi(path, method, body) {
     await db.update("shop/orders/" + id, { pay_method: body.method, has_receipt: true });
     return done({ ok: true });
   }
+  if (p === "/promo/redeem" && method === "POST") {
+    if (!uid) throw new Error(t("promo_no_user"));
+    const code = normalizePromoCode(body?.code);
+    if (code.length < 3 || code.length > 48 || /[\u0000-\u001f]/.test(code)) throw new Error(t("promo_bad_code"));
+    const codeId = promoCodeId(code), claimPath = "promoRedemptions/" + uid + "/" + codeId;
+    let claim = await db.get(claimPath);
+    if (claim?.complete) throw new Error(t("promo_used"));
+    if (!claim) {
+      const promo = await db.get("shop/promos/" + codeId);
+      if (!promo || promo.active !== true || normalizePromoCode(promo.code) !== code) throw new Error(t("promo_bad_code"));
+      const days = promoDaysValue(promo.days);
+      const createdAt = Date.now(), key = await uniqueMenuKey(db), orderId = await db.nextId();
+      const candidate = { code, codeId, key, orderId, days, expiresAt: createdAt + days * 86400000, createdAt, complete: false };
+      const tx = await db.transaction(claimPath, current => current ? undefined : candidate);
+      claim = tx.snapshot?.val() || null;
+      if (!claim) throw new Error(t("promo_bad_code"));
+    }
+    if (claim.complete) throw new Error(t("promo_used"));
+    if (normalizePromoCode(claim.code) !== code || String(claim.codeId || codeId) !== codeId || !/^FLUX-KEY-[A-Z0-9]{5}$/.test(String(claim.key || ""))) throw new Error(t("promo_bad_code"));
+    const expiresAt = Number(claim.expiresAt), days = promoDaysValue(claim.days), orderId = Number(claim.orderId), key = String(claim.key);
+    if (!Number.isSafeInteger(orderId) || orderId < 1 || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error(t("promo_bad_code"));
+    const oldKey = await db.get("keys/" + key);
+    if (oldKey && (String(oldKey.uid) !== String(uid) || oldKey.promoCodeId !== codeId)) throw new Error(t("promo_bad_code"));
+    if (!oldKey) await db.set("keys/" + key, { uid: String(uid), status: "active", expiresAt, hwid: "", createdAt: claim.createdAt || Date.now(), orderId, source: "promo", promoCode: code, promoCodeId: codeId });
+    const orderPath = "shop/orders/" + orderId, oldOrder = await db.get(orderPath);
+    if (oldOrder && String(oldOrder.user_id) !== String(uid)) throw new Error(t("promo_bad_code"));
+    if (!oldOrder) await db.set(orderPath, { id: orderId, user_id: uid, username: curUser?.username || "", first_name: curUser?.first_name || "",
+      product_id: 0, product_name: t("promo_order", code), days, price: 0, paid_balance: 0, status: "done",
+      created: Math.floor((claim.createdAt || Date.now()) / 1000), delivery: key, menu_key: key, key_expires_at: expiresAt,
+      promo_code: code, promo_code_id: codeId });
+    await db.set("shop/uorders/" + uid + "/" + orderId, true);
+    await db.update(claimPath, { complete: true, completedAt: Date.now() });
+    return done({ ok: true, key, days, expiresAt });
+  }
   if (seg[0] === "admin") {
     if (!isAdmin()) throw new Error("Forbidden");
     const k = seg[1];
@@ -1597,6 +1760,32 @@ async function fbApi(path, method, body) {
         pending: all.filter(o => o.status === "pending" && isSent(o)).length,
         revenue: all.filter(o => o.status === "done").reduce((a, o) => a + o.price, 0)
       };
+    }
+    if (k === "promos" && method === "GET") {
+      const rows = vals(await db.get("shop/promos")).filter(x => x && x.code).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      return { promos: rows };
+    }
+    if (k === "promo" && method === "POST") {
+      const code = normalizePromoCode(body?.code);
+      if (code.length < 3 || code.length > 48 || /[\u0000-\u001f]/.test(code)) throw new Error(t("promo_bad_code"));
+      const days = promoDaysValue(body.days), codeId = promoCodeId(code), oldCode = normalizePromoCode(body.oldCode || ""), oldId = oldCode ? promoCodeId(oldCode) : "";
+      const targetPath = "shop/promos/" + codeId, targetRecord = await db.get(targetPath);
+      let previous = null;
+      if (oldId) {
+        previous = await db.get("shop/promos/" + oldId);
+        if (!previous) throw new Error("Промокод не найден.");
+        if (oldId !== codeId && targetRecord) throw new Error("Промокод с таким названием уже существует.");
+      } else if (targetRecord) throw new Error("Промокод с таким названием уже существует.");
+      const now = Date.now();
+      const record = { code, days, active: body.active === true, createdAt: previous?.createdAt || now,
+        createdBy: previous?.createdBy || String(uid), updatedAt: now };
+      await db.set(targetPath, record);
+      if (oldId && oldId !== codeId) await db.remove("shop/promos/" + oldId);
+      return done({ ok: true, code });
+    }
+    if (k === "promo" && seg[2] && method === "DELETE") {
+      await db.remove("shop/promos/" + seg[2]);
+      return done({ ok: true });
     }
     if (k === "category") {
       if (method === "DELETE") {
