@@ -1747,6 +1747,8 @@ async function fbApi(path, method, body) {
     if (normalizePromoCode(claim.code) !== code || String(claim.codeId || codeId) !== codeId || !/^FLUX-KEY-[A-Z0-9]{5}$/.test(String(claim.key || ""))) throw new Error(t("promo_bad_code"));
     const expiresAt = Number(claim.expiresAt), days = promoDaysValue(claim.days), orderId = Number(claim.orderId), key = String(claim.key);
     if (!Number.isSafeInteger(orderId) || orderId < 1 || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error(t("promo_bad_code"));
+    // Link this account to the reserved promo; Rules use this marker to authorize its key.
+    await db.set("promoUses/" + codeId + "/" + uid, key);
     const oldKey = await db.get("keys/" + key);
     if (oldKey && (String(oldKey.uid) !== String(uid) || oldKey.promoCodeId !== codeId)) throw new Error(t("promo_bad_code"));
     if (!oldKey) await db.set("keys/" + key, { uid: String(uid), status: "active", expiresAt, hwid: "", createdAt: claim.createdAt || Date.now(), orderId, source: "promo", promoCode: code, promoCodeId: codeId });
