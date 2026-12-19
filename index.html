@@ -1737,8 +1737,13 @@ async function fbApi(path, method, body) {
     }
     if (!claim) {
       const days = promoDaysValue(reservedPromo.days);
-      const createdAt = Date.now(), key = await uniqueMenuKey(db), orderId = await db.nextId();
-      const candidate = { code, codeId, key, orderId, days, expiresAt: createdAt + days * 86400000, createdAt, complete: false };
+      const createdAt = Date.now(), orderId = await db.nextId();
+      // Если у аккаунта уже есть активный промо-ключ, продлеваем его срок, а не выдаём новый ключ
+      const mine = vals((await db.get("promoRedemptions/" + uid)) || {}).filter(c => c && c.complete === true && c.key && c.codeId !== codeId && Number(c.expiresAt) > createdAt);
+      const prev = mine.sort((a, b) => Number(b.expiresAt) - Number(a.expiresAt))[0] || null;
+      const key = prev ? String(prev.key) : await uniqueMenuKey(db);
+      const base = prev ? Number(prev.expiresAt) : createdAt;
+      const candidate = { code, codeId, key, orderId, days, expiresAt: base + days * 86400000, createdAt, complete: false, ...(prev ? { prevCodeId: String(prev.codeId) } : {}) };
       const tx = await db.transaction(claimPath, current => current ? undefined : candidate);
       claim = tx.snapshot?.val() || null;
       if (!claim) throw new Error(t("promo_bad_code"));
@@ -1748,8 +1753,9 @@ async function fbApi(path, method, body) {
     const expiresAt = Number(claim.expiresAt), days = promoDaysValue(claim.days), orderId = Number(claim.orderId), key = String(claim.key);
     if (!Number.isSafeInteger(orderId) || orderId < 1 || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error(t("promo_bad_code"));
     const oldKey = await db.get("keys/" + key);
-    if (oldKey && (String(oldKey.uid) !== String(uid) || oldKey.promoCodeId !== codeId)) throw new Error(t("promo_bad_code"));
-    if (!oldKey) await db.set("keys/" + key, { uid: String(uid), status: "active", expiresAt, hwid: "", createdAt: claim.createdAt || Date.now(), orderId, source: "promo", promoCode: code, promoCodeId: codeId });
+    if (oldKey && (String(oldKey.uid) !== String(uid) || oldKey.source !== "promo")) throw new Error(t("promo_bad_code"));
+    if (!oldKey || oldKey.expiresAt !== expiresAt || oldKey.promoCodeId !== codeId)
+      await db.set("keys/" + key, { uid: String(uid), status: "active", expiresAt, hwid: oldKey?.hwid || "", createdAt: oldKey?.createdAt || claim.createdAt || Date.now(), orderId, source: "promo", promoCode: code, promoCodeId: codeId });
     const orderPath = "shop/orders/" + orderId, oldOrder = await db.get(orderPath);
     if (oldOrder && String(oldOrder.user_id) !== String(uid)) throw new Error(t("promo_bad_code"));
     if (!oldOrder) await db.set(orderPath, { id: orderId, user_id: uid, username: curUser?.username || "", first_name: curUser?.first_name || "",
