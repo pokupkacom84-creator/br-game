@@ -1203,31 +1203,35 @@ function renderMenuLauncher() {
 }
 $("#menuLaunchBtn").onclick = async () => {
   const uid = curUser?.id ? String(curUser.id) : "";
-  if (!uid) return toast(LANG === "ru" ? "Войди в аккаунт, чтобы запустить меню." : "Sign in to launch the menu.");
   const button = $("#menuLaunchBtn");
+  if (!uid) return toast(LANG === "ru" ? "Войди в аккаунт, чтобы запустить меню." : "Sign in to launch the menu.");
+  if (button.dataset.busy === "1") return;
+  button.dataset.busy = "1";
   button.disabled = true;
+  const release = () => { button.dataset.busy = ""; button.disabled = false; };
   try {
     const order = await menuOrderFor(uid);
-    if (!order || !menuKeyFromOrder(order)) {
+    const issuedKey = menuKeyFromOrder(order);
+    if (!issuedKey) {
       toast(LANG === "ru" ? "Оплаченная подписка FluxMod или выданный ключ не найдены." : "No paid FluxMod subscription or issued key was found.");
-      button.disabled = false;
-      return;
+      return release();
     }
     const native = window.FluxNative;
-    if (!native || typeof native.launch !== "function") {
-      toast(t("menu_no_bridge"));
-      button.disabled = false;
-      return;
+    if (!native || typeof native.launchUser !== "function") {
+      toast(LANG === "ru"
+        ? "Мост к Android не найден. Открой Flux в приложении и попробуй снова."
+        : "Android bridge not found. Open Flux in the app and try again.");
+      return release();
     }
-    const issuedKey = menuKeyFromOrder(order);
     const av = loadAvatar(uid);
     if (av) nativeCall("setAvatarData", av);
-    if (typeof native.launchUser === "function") native.launchUser(uid, issuedKey, curUser?.first_name || "");
-    else if (typeof native.launchWithKey === "function") native.launchWithKey(uid, issuedKey);
-    else native.launch(uid);
+    toast(LANG === "ru" ? "Проверяем подписку…" : "Checking subscription…");
+    native.launchUser(uid, issuedKey, curUser?.first_name || "");
+    // java сам покажет результат тостом; кнопку отпускаем, чтобы можно было повторить
+    setTimeout(release, 4000);
   } catch (e) {
-    toast(LANG === "ru" ? "Не удалось проверить подписку. Попробуй обновить приложение." : "Couldn't verify the subscription. Refresh the app and try again.");
-    button.disabled = false;
+    toast(LANG === "ru" ? "Не удалось проверить подписку. Обнови приложение." : "Couldn't verify the subscription. Refresh the app and try again.");
+    release();
   }
 };
 function flashOk(btn, iconName) { // кнопка на мгновение превращается в «галочку»
