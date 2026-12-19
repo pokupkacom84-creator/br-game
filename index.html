@@ -1721,7 +1721,11 @@ async function fbApi(path, method, body) {
     let claim = await db.get(claimPath);
     if (claim?.complete) throw new Error(t("promo_used"));
     const promoPath = "shop/promos/" + codeId;
-    const promoTx = await db.transaction(promoPath, current => {
+    // Firebase при пустом кэше сначала вызывает транзакцию с null и сразу отменяет её, если вернуть undefined.
+    // Поэтому берём актуальный промокод с сервера и используем его, когда локального значения ещё нет.
+    const seedPromo = await db.get(promoPath);
+    const promoTx = await db.transaction(promoPath, latest => {
+      const current = latest ?? seedPromo;
       if (!current || current.active !== true || normalizePromoCode(current.code) !== code) return;
       const redeemers = current.redeemers || {};
       if (redeemers[String(uid)] === true) return current; // retry by the same account; do not consume another slot
