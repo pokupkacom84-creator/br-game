@@ -125,6 +125,14 @@
   .item .name { font-size: 17px; font-weight: 500; }
   .item .desc { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
   .item .price { color: var(--accent); font-size: 15px; font-weight: 500; white-space: nowrap; }
+  .price-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+  .price-stack s, .plan .p s, .total .old-price { color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: line-through; }
+  .price-stack strong { color: var(--accent); font-size: 15px; font-weight: 600; }
+  .sale-tag { color: var(--c-fg); background: var(--c-bg); border-radius: 999px; padding: 2px 7px; font-size: 10px; font-weight: 600; letter-spacing: .3px; }
+  .plan .p { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .plan .p b { font-weight: 600; }
+  .plan.on .p s { color: var(--on-container); opacity: .72; }
+  .total > div { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 
   .chip { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; flex-shrink: 0;
     transition: background-color .35s, color .35s; }
@@ -492,7 +500,7 @@
 
           <div class="total">
             <span class="hint" data-i18n="total"></span>
-            <b id="total">—</b>
+            <div><s class="old-price" id="totalOld" hidden></s><b id="total">—</b></div>
           </div>
           <button class="btn block" id="buyBtn" data-i18n="buy"></button>
         </div>
@@ -773,7 +781,7 @@ const ico = (n, s = 24) => `<svg width="${s}" height="${s}" aria-hidden="true"><
 const I18N = {
 ru: {
   hello: "Привет, {0}", hello0: "Привет", hero_h: "Сколько дней,<br>сколько нужно", hero_p: "Выбирай срок. Чем дольше подписка, тем ниже цена дня.",
-  from: "от", for_x: "за {0}", choose_term: "Выбрать срок", choose_product: "Выбери продукт", more_title: "Больше о Flux", more_sub: "Новости сервиса и отзывы пользователей.",
+  from: "от", sale: "СКИДКА", for_x: "за {0}", choose_term: "Выбрать срок", choose_product: "Выбери продукт", more_title: "Больше о Flux", more_sub: "Новости сервиса и отзывы пользователей.",
   channel: "Канал", reviews: "Отзывы", soon: "Товары скоро появятся.", refresh: "Обновить", menu_title: "FluxMod Menu", menu_desc: "Запуск игрового меню доступен только с действующей подпиской и ключом.", menu_launch: "Проверить подписку и запустить", menu_link_title: "Telegram не найден", menu_link_desc: "Открой Flux через Telegram или укажи ID аккаунта, на который оформлена подписка.", menu_id_ph: "Telegram ID", menu_id_help: "Узнать ID в Telegram", menu_no_bridge: "Запусти приложение через Flux на Android.", menu_need_id: "Введи Telegram ID.", no_db: "Нет связи с базой данных. Проверь интернет и нажми «Обновить».",
   nav_home: "Главная", nav_store: "Магазин", nav_profile: "Профиль", nav_admin: "Админ",
   store_title: "Подписка Flux", store_sub: "Выбери категорию, продукт и срок подписки.", empty_title: "Пока пусто",
@@ -812,7 +820,7 @@ ru: {
   a_add_prod: "+ Товар", a_no_cat: "без категории", a_p_active: "активен", a_p_hidden: "скрыт", a_no_prods: "Товаров нет.",
   a_users: "юзеров", a_done: "выдано", a_wait: "ждут", a_revenue: "Выручка: <b>{0} ₽</b>",
   s_cat: "Категория", s_new_cat: "Новая категория", s_name: "Название", s_icon: "Иконка", s_sort: "Порядок (0 — первым)", s_show: "Показывать в магазине",
-  s_prod: "Товар", s_new_prod: "Новый товар", s_descr: "Описание", s_photos: "Фото (до 5, первое — обложка)", ph_max: "Можно не больше 5 фото", s_plans: "Тарифы: дни=цена, по строке на тариф",
+  s_prod: "Товар", s_new_prod: "Новый товар", s_descr: "Описание", s_photos: "Фото (до 5, первое — обложка)", ph_max: "Можно не больше 5 фото", s_plans: "Тарифы: дни=цена или дни=старая=новая, по строке на тариф",
   s_deliver_t: "Выдача заказа #{0}", s_deliver_l: "Текст выдачи (ключ, ссылка, инструкция)", s_pct_t: "Реферальный процент", s_pct_l: "Процент (0–90)",
   s_bal_t: "Баланс", s_uid: "ID пользователя", s_amount: "Сумма (минус — списать)", s_bc_t: "Рассылка", s_bc_l: "Текст", s_send: "Отправить",
   c_reject: "Отклонить заказ #{0}?", c_del_cat: "Удалить категорию?", c_del_prod: "Удалить товар?",
@@ -821,7 +829,7 @@ ru: {
 },
 en: {
   hello: "Hi, {0}", hello0: "Hello", hero_h: "As many days<br>as you need", hero_p: "Pick a term. The longer the plan, the lower the daily price.",
-  from: "from", for_x: "for {0}", choose_term: "Choose a term", choose_product: "Pick a product", more_title: "More about Flux", more_sub: "Service news and user reviews.",
+  from: "from", sale: "SALE", for_x: "for {0}", choose_term: "Choose a term", choose_product: "Pick a product", more_title: "More about Flux", more_sub: "Service news and user reviews.",
   channel: "Channel", reviews: "Reviews", soon: "Products are coming soon.", refresh: "Refresh", menu_title: "FluxMod Menu", menu_desc: "The game menu requires an active subscription and a valid key.", menu_launch: "Verify subscription and launch", menu_link_title: "Telegram account not detected", menu_link_desc: "Open Flux through Telegram or enter the Telegram ID used for the subscription.", menu_id_ph: "Telegram ID", menu_id_help: "Find your Telegram ID", menu_no_bridge: "Open Flux in the Android app.", menu_need_id: "Enter your Telegram ID.", no_db: "Can't reach the database. Check your connection and tap Refresh.",
   nav_home: "Home", nav_store: "Store", nav_profile: "Profile", nav_admin: "Admin",
   store_title: "Flux subscription", store_sub: "Pick a category, a product and a term.", empty_title: "Nothing here yet",
@@ -860,7 +868,7 @@ en: {
   a_add_prod: "+ Product", a_no_cat: "no category", a_p_active: "active", a_p_hidden: "hidden", a_no_prods: "No products.",
   a_users: "users", a_done: "delivered", a_wait: "waiting", a_revenue: "Revenue: <b>{0} ₽</b>",
   s_cat: "Category", s_new_cat: "New category", s_name: "Name", s_icon: "Icon", s_sort: "Order (0 — first)", s_show: "Show in store",
-  s_prod: "Product", s_new_prod: "New product", s_descr: "Description", s_photos: "Photos (up to 5, first is the cover)", ph_max: "No more than 5 photos", s_plans: "Plans: days=price, one per line",
+  s_prod: "Product", s_new_prod: "New product", s_descr: "Description", s_photos: "Photos (up to 5, first is the cover)", ph_max: "No more than 5 photos", s_plans: "Plans: days=price or days=old=new, one per line",
   s_deliver_t: "Deliver order #{0}", s_deliver_l: "Delivery text (key, link, instructions)", s_pct_t: "Referral percent", s_pct_l: "Percent (0–90)",
   s_bal_t: "Balance", s_uid: "User ID", s_amount: "Amount (negative — deduct)", s_bc_t: "Broadcast", s_bc_l: "Text", s_send: "Send",
   c_reject: "Decline order #{0}?", c_del_cat: "Delete the category?", c_del_prod: "Delete the product?",
@@ -990,20 +998,36 @@ function renderAll() {
 const shopProds = catId => S.prods.filter(p => p.active && p.category_id === catId && p.plans.length);
 const shopCats = () => S.cats.filter(c => c.active && shopProds(c.id).length);
 const curProd = () => S.prods.find(p => p.id === S.prod);
-const minPlan = p => p.plans.reduce((a, b) => (b.price < a.price ? b : a));
-
+const minPlan = p => p.plans.reduce((a, b) => (Number(b.price) < Number(a.price) ? b : a));
+const isPlanDiscounted = plan => Number(plan?.oldPrice) > Number(plan?.price);
+function planPriceSummary(plans) {
+  return (plans || []).map(x => {
+    const sale = isPlanDiscounted(x);
+    return `${Number(x.days)}${t("d_abbr")}=${sale ? `<s>${Number(x.oldPrice)}₽</s> → ` : ""}${Number(x.price)}₽`;
+  }).join(" · ");
+}
 function calcPrice(prod, days) {
   const pl = [...prod.plans].sort((a, b) => a.days - b.days);
-  const ex = pl.find(p => p.days === days);
-  if (ex) return ex.price;
-  const base = [...pl].reverse().find(p => p.days <= days) || pl[0];
-  return Math.round(base.price / base.days * days);
+  const ex = pl.find(p => Number(p.days) === Number(days));
+  if (ex) return Number(ex.price) || 0;
+  const base = [...pl].reverse().find(p => Number(p.days) <= days) || pl[0];
+  return Math.round((Number(base.price) || 0) / Number(base.days) * days);
+}
+function calcOldPrice(prod, days) {
+  const pl = [...prod.plans].sort((a, b) => a.days - b.days);
+  const ex = pl.find(p => Number(p.days) === Number(days));
+  if (ex) return Number(ex.oldPrice) > Number(ex.price) ? Number(ex.oldPrice) : Number(ex.price);
+  const base = [...pl].reverse().find(p => Number(p.days) <= days) || pl[0];
+  const baseOld = Number(base.oldPrice) > Number(base.price) ? Number(base.oldPrice) : Number(base.price);
+  return Math.round(baseOld / Number(base.days) * days);
 }
 function getSel() {
   const prod = curProd();
   const custom = parseInt($("#customDays").value, 10);
   const days = (custom >= 7 && custom <= 180) ? custom : S.days;
-  return { prod, days, price: prod ? calcPrice(prod, days) : 0 };
+  const price = prod ? calcPrice(prod, days) : 0;
+  const oldPrice = prod ? calcOldPrice(prod, days) : 0;
+  return { prod, days, price, oldPrice: oldPrice > price ? oldPrice : 0 };
 }
 
 /* ───────── главная ───────── */
@@ -1015,12 +1039,15 @@ function renderHome() {
   const cheapest = all.map(p => ({ p, m: minPlan(p) })).sort((a, b) => a.m.price - b.m.price)[0];
   if (cheapest) countTo($("#heroPrice"), cheapest.m.price, v => v + " ₽"); else { $("#heroPrice").dataset.v = 0; $("#heroPrice").textContent = "—"; }
   $("#heroDays").innerHTML = cheapest ? t("for_x", dd(cheapest.m.days)) : "&nbsp;";
-  $("#homeProducts").innerHTML = all.slice(0, 8).map((p, i) => `
+  $("#homeProducts").innerHTML = all.slice(0, 8).map((p, i) => {
+    const plan = minPlan(p), sale = isPlanDiscounted(plan);
+    return `
     <div class="item reveal" style="--i:${i}" data-open="${p.id}">
       <div class="chip ${chipCls(p.id)}" style="overflow:hidden">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ico(prodIcon(p.emoji), 26)}</div>
       <div class="info"><div class="name">${esc(p.name)}</div><div class="desc">${esc(p.descr)}</div></div>
-      <div class="price">${t("from")} ${minPlan(p).price} ₽</div>
-    </div>`).join("") || `<p class="sub">${t("soon")}</p>`;
+      <div class="price-stack">${sale ? `<s>${Number(plan.oldPrice)} ₽</s>` : ""}<strong>${t("from")} ${Number(plan.price)} ₽</strong>${sale ? `<span class="sale-tag">${t("sale")}</span>` : ""}</div>
+    </div>`;
+  }).join("") || `<p class="sub">${t("soon")}</p>`;
   $$("#homeProducts [data-open]").forEach(el => el.onclick = () => openProduct(+el.dataset.open));
 }
 function openProduct(id) {
@@ -1092,14 +1119,17 @@ function renderPlans() {
   const prod = curProd(); if (!prod) return;
   const custom = $("#customDays").value;
   const sorted = [...prod.plans].sort((a, b) => a.days - b.days);
-  const key = prod.id + "|" + LANG + "|" + sorted.map(p => p.days + "=" + p.price).join(",");
+  const key = prod.id + "|" + LANG + "|" + sorted.map(p => p.days + "=" + p.price + "=" + (p.oldPrice || "")).join(",");
   if (key !== plansKey) { // перерисовываем только при смене продукта — иначе не сработают плавные переходы
     plansKey = key;
-    $("#plans").innerHTML = sorted.map(pl => `
+    $("#plans").innerHTML = sorted.map(pl => {
+      const sale = isPlanDiscounted(pl);
+      return `
       <div class="plan" data-days="${pl.days}">
         <div class="d">${dd(pl.days)}</div>
-        <div class="p">${pl.price} ₽</div>
-      </div>`).join("");
+        <div class="p">${sale ? `<s>${Number(pl.oldPrice)} ₽</s>` : ""}<b>${Number(pl.price)} ₽</b>${sale ? `<span class="sale-tag">${t("sale")}</span>` : ""}</div>
+      </div>`;
+    }).join("");
     $$("#plans .plan").forEach(el => el.onclick = () => {
       S.days = +el.dataset.days; $("#customDays").value = ""; renderPlans(); updateTotal();
     });
@@ -1107,7 +1137,10 @@ function renderPlans() {
   $$("#plans .plan").forEach(el => el.classList.toggle("on", +el.dataset.days === S.days && !custom));
 }
 function updateTotal() {
-  const { days, price } = getSel();
+  const { days, price, oldPrice } = getSel();
+  const oldEl = $("#totalOld");
+  oldEl.hidden = !(oldPrice > price);
+  oldEl.textContent = oldPrice > price ? `${oldPrice} ₽` : "";
   const el = $("#total"), txt = t("total_val", price, dd(days));
   if (el.textContent !== txt) { el.textContent = txt; bumpEl(el); }
 }
@@ -1371,8 +1404,21 @@ function photoPicker(f) {
 }
 
 /* ───────── админка ───────── */
-const plansToText = pl => [...pl].sort((a, b) => a.days - b.days).map(p => `${p.days}=${p.price}`).join("\n");
-function textToPlans(s) { return [...s.matchAll(/(\d+)\s*[=:\-\s]\s*(\d+)/g)].map(m => ({ days: +m[1], price: +m[2] })); }
+const plansToText = pl => [...pl].sort((a, b) => a.days - b.days)
+  .map(p => isPlanDiscounted(p) ? `${p.days}=${p.oldPrice}=${p.price}` : `${p.days}=${p.price}`).join("\n");
+function textToPlans(s) {
+  const lines = String(s || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  return lines.map((line, i) => {
+    const m = line.match(/^(\d+)\s*(?:=|:|-|\s)\s*(\d+)(?:\s*(?:=|:|-|\s)\s*(\d+))?$/);
+    if (!m) throw new Error(`Строка ${i + 1}: используй формат 30=цена или 30=старая=новая.`);
+    const days = Number(m[1]), firstPrice = Number(m[2]), newPrice = m[3] == null ? firstPrice : Number(m[3]);
+    if (!Number.isSafeInteger(days) || days < 1 || days > 3650 || !Number.isSafeInteger(firstPrice) || firstPrice < 1 || firstPrice > 100000000 || !Number.isSafeInteger(newPrice) || newPrice < 1 || newPrice > 100000000)
+      throw new Error(`Строка ${i + 1}: дни и цены должны быть целыми положительными числами.`);
+    if (m[3] != null && firstPrice <= newPrice)
+      throw new Error(`Строка ${i + 1}: старая цена должна быть выше новой.`);
+    return m[3] == null ? { days, price: newPrice } : { days, oldPrice: firstPrice, price: newPrice };
+  });
+}
 const confirmDlg = (msg, cb) => { if (confirm(msg)) cb(); };
 async function mut(fn) { await fn(); await load(); }
 
@@ -1419,7 +1465,7 @@ async function renderAdmin() {
             <div style="display:flex;align-items:center;gap:12px">
               <div class="chip ${chipCls(p.id)}">${ico(prodIcon(p.emoji), 24)}</div>
               <div style="flex:1;min-width:0"><div style="font-weight:500">${esc(p.name)}</div>
-                <div class="hint">${esc(c ? c.name : t("a_no_cat"))} · ${p.active ? t("a_p_active") : t("a_p_hidden")}<br>${p.plans.map(x => x.days + t("d_abbr") + "=" + x.price + "₽").join(" · ")}</div></div>
+                <div class="hint">${esc(c ? c.name : t("a_no_cat"))} · ${p.active ? t("a_p_active") : t("a_p_hidden")}<br>${planPriceSummary(p.plans)}</div></div>
             </div>
             <div class="acts">
               <button class="btn sm outline" data-act="prod-edit" data-id="${p.id}">${t("a_edit")}</button>
@@ -1511,7 +1557,7 @@ async function prodSheet(p) {
     { k: "descr", label: t("s_descr"), value: p?.descr || "" },
     { k: "emoji", label: t("s_icon"), type: "icons", value: prodIcon(p?.emoji || "box") },
     { k: "plans", label: t("s_plans"), type: "textarea", rows: 4,
-      value: p ? plansToText(p.plans) : "", ph: "7=129\n15=235\n30=400" },
+      value: p ? plansToText(p.plans) : "", ph: "7=199=149\n15=299=229\n30=499" },
     { k: "active", label: t("s_show"), type: "check", value: p ? !!p.active : true },
   ], async v => {
     const plans = textToPlans(v.plans);
@@ -1691,7 +1737,7 @@ async function fbApi(path, method, body) {
     return {
       me: { id: uid, is_admin: isAdmin(), lang: LANG },
       categories: vals(cats).sort((a, b) => (a.sort || 0) - (b.sort || 0)),
-      products: vals(prods).map(x => ({ ...x, plans: x.plans || [] })),
+      products: vals(prods).map(x => ({ ...x, plans: (x.plans || []).map(pl => ({ ...pl, days: Number(pl.days), price: Number(pl.price), ...(Number(pl.oldPrice) > Number(pl.price) ? { oldPrice: Number(pl.oldPrice) } : {}) })) })),
       orders: vals(mine).sort((a, b) => b.id - a.id),
       links: {}
     };
@@ -1834,9 +1880,18 @@ async function fbApi(path, method, body) {
       if (method === "DELETE") { await db.remove("shop/prods/" + +seg[2]); await db.remove("shop/photos/" + +seg[2]); return done({ ok: true }); }
       if (!String(body.name || "").trim()) throw new Error("Нужно название");
       const id = body.id || await db.nextId();
+      const plans = (Array.isArray(body.plans) ? body.plans : []).map((pl, i) => {
+        const days = Number(pl.days), price = Number(pl.price), oldPrice = Number(pl.oldPrice);
+        if (!Number.isSafeInteger(days) || days < 1 || days > 3650 || !Number.isSafeInteger(price) || price < 1 || price > 100000000)
+          throw new Error(`Тариф ${i + 1}: проверь дни и новую цену.`);
+        if (pl.oldPrice != null && pl.oldPrice !== "" && (!Number.isSafeInteger(oldPrice) || oldPrice <= price || oldPrice > 100000000))
+          throw new Error(`Тариф ${i + 1}: старая цена должна быть выше новой.`);
+        return pl.oldPrice != null && pl.oldPrice !== "" ? { days, oldPrice, price } : { days, price };
+      });
+      if (!plans.length) throw new Error("Добавь хотя бы один тариф.");
       if (body.photos) await db.set("shop/photos/" + id, body.photos); // сначала фото, потом товар
       await db.set("shop/prods/" + id, { id, category_id: body.category_id, name: body.name.trim(), descr: body.descr || "",
-        emoji: prodIcon(body.emoji), plans: body.plans, active: !!body.active,
+        emoji: prodIcon(body.emoji), plans, active: !!body.active,
         thumb: body.thumb || "", nph: body.nph || 0, pv: body.pv || 0 });
       return done({ ok: true });
     }
